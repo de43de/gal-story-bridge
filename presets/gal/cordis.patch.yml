@@ -1,8 +1,12 @@
 # Agent preset「gal 创作」: 与 standard / ptc / minimal / cordis 并列。
-# 只挂创作需要的工具：剧情桥、文件读写、搜索、web、todo，外加精简的 compaction。
 #
-# 注意 order 用 5：1=standard 2=ptc 3=minimal 4=cordis。重复的 order 会让
-# client 的 roster 列表出现同 key 条目，实测会导致新条目不被渲染。
+# order 用 5：1=standard 2=ptc 3=minimal 4=cordis。重复的 order 会让 roster
+# 排序与 client 列表出现同值条目。
+#
+# 这里不挂 @local/gal-story-bridge：它在 profile 里已经是全局 bundle 行，
+# 新会话本来就能用到那五个工具。在 preset 内再加载一次会让 mountPreset 失败
+# （同一包在 scope 内二次实例化），而 presetOptions() 会过滤掉 broken 的条目，
+# 表现就是「列表里根本没有这个模式」。
 - insert:
     - id: preset-gal
       name: '@deepseek-ai/dsh-agent-preset'
@@ -42,15 +46,9 @@
               maxBytes: 65536
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
-          - id: gal-story-bridge
-            name: '@local/gal-story-bridge'
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
-              read: true
-              readImage: true
-              write: true
-              edit: true
               applyPatch: false
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
