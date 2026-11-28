@@ -1,6 +1,15 @@
 # Galgame 剧情桥
 
-把**聊天内容**变成**能在 LetsGal Studio 里直接打开的 galgame 工程**。只处理剧情结构——旁白、台词、分支、片段——图片和音频素材不碰。
+把**聊天内容**变成**能在 LetsGal Studio 里直接打开的 galgame 工程**，连图像素材一起生成。
+
+剧情结构、立绘、背景都能出；音频、字体、视频与 Live2D 不碰。
+
+## 装在哪
+
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.3.1/market/index.json`
+- **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
+
+装完要重启 DSH，Host 侧才会加载新模块。
 
 ## 它解决什么
 
@@ -12,7 +21,7 @@
 2. **聊天记录文件**：微信 / QQ 导出文本、带时间戳的日志、`昵称：内容` 的纯文本、JSON 数组。
 3. **直接给原文**：把片段贴进参数里。
 
-## 三个工具
+## 五个工具
 
 ### `gal_chat_parse`
 
@@ -143,9 +152,19 @@
 
 ## 边界
 
-- 不生成也不引用任何图片、音频、Live2D 素材。`scene` / `showCharacter` 这类需要资源 id 的 block 请用 `block` 直通，并自己填已有的资源 id。
+- 音频、字体、视频、Live2D 素材不由本插件生成。`sound` / `scene` 这类需要资源 id 的 block 用 `block` 直通，自己填已有的 id。
 - 不会改动已存在的其它章节；`addChapter` 只追加。
 - 章节重名会自动加时间戳后缀并给出警告。
+
+## 测试
+
+```bash
+node test/smoke.mjs       # 62 条：剧情树编译、工程读写、校验、会话读取、资源清单
+node test/api-mock.mjs    # 20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
+node test/config.mjs      # 19 条：Config 加载与字段投影
+```
+
+合计 101 条断言。`format-audit` 用来把生成的工程与 Studio 自己保存过的工程做逐字段对照。
 
 ## 不重启也能用：CLI
 
