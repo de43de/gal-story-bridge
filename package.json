@@ -1,6 +1,6 @@
-{
+﻿{
   "name": "@local/gal-story-bridge",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "把聊天记录或对话内容转成 galgame 剧情树，并直接写成 LetsGal Studio 可直接打开的工程（只处理剧情树，不处理图片素材）。",

@@ -20,6 +20,8 @@ import { parseChatLog, toScriptText } from '../lib/chatlog.js'
 import { compileTree } from '../lib/tree.js'
 import { createProject, addChapter, validateProject, describeProject, readCharacters } from '../lib/project.js'
 import { renderPreview } from '../lib/preview.js'
+import { KIND_DIR, saveAsset } from '../lib/manifest.js'
+import { comfyProbe, comfyGenerate, apiGenerate, defaultTemplate, NEGATIVE_DEFAULT } from '../lib/imagegen.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -29,7 +31,10 @@ function usage(code = 1) {
   gal-story build <剧情树.json> --dir <工程目录> [--chapter 名] [--project 名]
                               [--mode new|addChapter] [--overwrite] [--desc 简介] [--preview]
   gal-story check <工程目录>
-  gal-story demo <工程目录> [--preview]`)
+  gal-story demo <工程目录> [--preview]
+  gal-story image <工程目录> "<prompt>" [--kind background|character|cg|ui] [--template sdxl|zimage]
+                 [--w 1024] [--h 1536] [--steps 28] [--seed 123] [--count 1] [--name 文件名]
+                 [--backend auto|comfyui|api] [--negative "..."] [--checkpoint 文件名]`)
   process.exit(code)
 }
 
@@ -162,6 +167,81 @@ async function cmdDemo(positional) {
   return 0
 }
 
+async function cmdImage(positional, flags) {
+  const projectDir = positional[0]
+  const prompt = positional[1]
+  if (!projectDir || !prompt) usage()
+
+  const kind = flags.kind ?? 'background'
+  const dirName = KIND_DIR[kind]
+  if (!dirName) {
+    console.error(`kind「${kind}」没有对应目录。可用：${Object.keys(KIND_DIR).join(', ')}`)
+    return 1
+  }
+
+  const template = defaultTemplate(flags.template ?? 'sdxl')
+  const width = Number(flags.w ?? (kind === 'background' || kind === 'cg' ? 1920 : 1024))
+  const height = Number(flags.h ?? (kind === 'background' || kind === 'cg' ? 1080 : 1536))
+  const count = Math.max(1, Math.min(4, Number(flags.count ?? 1)))
+  const comfyUrl = process.env.COMFYUI_URL || 'http://127.0.0.1:8188'
+  const api = {
+    baseUrl: process.env.GAL_IMAGE_API_BASE || process.env.OPENAI_BASE_URL || '',
+    apiKey: process.env.GAL_IMAGE_API_KEY || process.env.OPENAI_API_KEY || '',
+    model: process.env.GAL_IMAGE_API_MODEL || 'gpt-image-1',
+  }
+
+  let backend = flags.backend ?? 'auto'
+  const probe = await comfyProbe(comfyUrl)
+  if (backend === 'auto') backend = probe.online ? 'comfyui' : (api.baseUrl ? 'api' : '')
+  if (!backend) {
+    console.error('没有可用后端：ComfyUI 不在线，也没配 GAL_IMAGE_API_BASE')
+    return 2
+  }
+  console.error(`backend=${backend} kind=${kind} ${width}x${height} count=${count}`)
+
+  const saved = []
+  const stamp = Date.now()
+  for (let index = 1; index <= count; index += 1) {
+    const name = flags.name
+      ? (count > 1 ? `${flags.name}-${index}` : flags.name)
+      : `${kind}-${stamp}${count > 1 ? `-${index}` : ''}`
+    let buffer
+    let seed
+    if (backend === 'api') {
+      const images = await apiGenerate({
+        baseUrl: api.baseUrl,
+        apiKey: api.apiKey,
+        model: api.model,
+        prompt,
+        count: 1,
+        size: `${Math.round(width)}x${Math.round(height)}`,
+      })
+      buffer = images[0].buffer
+    } else {
+      const result = await comfyGenerate({
+        baseUrl: comfyUrl,
+        workflow: template.workflow,
+        prompt,
+        negative: flags.negative ?? NEGATIVE_DEFAULT,
+        width,
+        height,
+        seed: flags.seed !== undefined ? Number(flags.seed) + (index - 1) : undefined,
+        steps: flags.steps !== undefined ? Number(flags.steps) : undefined,
+        cfg: flags.cfg !== undefined ? Number(flags.cfg) : undefined,
+        checkpoint: flags.checkpoint,
+        prefix: `gal_${kind}_${stamp}`,
+      })
+      buffer = result.buffer
+      seed = result.seed
+    }
+    const record = await saveAsset(projectDir, { kind, dir: dirName, name, buffer })
+    saved.push({ path: record.relativePath, hash: record.hash, size: record.size, seed })
+    console.error(`  saved ${record.relativePath} (${record.size} bytes)`)
+  }
+  console.log(JSON.stringify({ backend, kind, size: `${width}x${height}`, saved }, null, 2))
+  return 0
+}
+
 const [command, ...rest] = process.argv.slice(2)
 const { positional, flags } = parseArgs(rest)
 
@@ -178,6 +258,9 @@ switch (command) {
     break
   case 'demo':
     code = await cmdDemo(positional)
+    break
+  case 'image':
+    code = await cmdImage(positional, flags)
     break
   case '-h':
   case '--help':

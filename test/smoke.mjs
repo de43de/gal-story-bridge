@@ -270,6 +270,71 @@ check('normalizeAssetPath 拒绝非法路径',
 check('白名单是 Studio 的那 11 个', ASSET_DIRS.length === 11 && ASSET_DIRS.includes('backgrounds') && ASSET_DIRS.includes('characters'))
 await rm(assetDir, { recursive: true, force: true })
 
+console.log('\n[14] 变量分支与条件选项')
+const varsTree = {
+  nodes: [
+    { id: 'c1', type: 'choice', title: '态度', options: [
+      { text: '认真听', ops: [{ key: '林昭好感', op: '+=', value: 2 }] },
+      { text: '敷衍', ops: [{ key: '林昭好感', op: '-=', value: 1 }] },
+      { text: '留下', next: 'n1', when: '林昭好感 >= 3' },
+      { text: '随便', next: 'n1', default: true },
+    ] },
+    { id: 'n1', type: 'say', speaker: '林昭', text: '嗯。' },
+  ],
+}
+const varsCompiled = compileTree(varsTree, { characters: [{ name: '林昭' }] })
+const varsBranch = varsCompiled.fragments[0].blocks.find((b) => b.type === 'branch')
+const varsChoices = JSON.parse(varsBranch.props.choices)
+check('四个选项都在', varsChoices.length === 4, String(varsChoices.length))
+const plus = varsChoices[0]
+check('无 next 且有 ops → vars 模式', plus.mode === 'vars', plus.mode)
+check('vars 选项带 varOps', Array.isArray(plus.varOps) && plus.varOps.length === 1, JSON.stringify(plus.varOps))
+check('加法翻译正确', plus.varOps[0].op === '+=' && plus.varOps[0].aKind === 'lit'
+  && plus.varOps[0].aLit === '2' && plus.varOps[0].bKind === 'none', JSON.stringify(plus.varOps[0]))
+check('减法翻译正确', varsChoices[1].varOps[0].op === '-=' && varsChoices[1].varOps[0].aLit === '1', JSON.stringify(varsChoices[1].varOps[0]))
+check('vars 选项没有 fragmentId', !('fragmentId' in plus) || plus.fragmentId === undefined, JSON.stringify(plus))
+check('when 透传成 visibleIf', varsChoices[2].visibleIf === '林昭好感 >= 3', JSON.stringify(varsChoices[2].visibleIf))
+check('default 透传成 isDefault', varsChoices[3].isDefault === true, JSON.stringify(varsChoices[3].isDefault))
+check('jump 选项仍带 fragmentId', typeof varsChoices[2].fragmentId === 'string' && varsChoices[2].fragmentId.length > 10)
+
+const binaryTree = {
+  nodes: [
+    { id: 'c2', type: 'choice', options: [
+      { text: '吃药', ops: [{ key: 'hp', op: '=', var: 'hp', b: 5, binOp: '-' }] },
+    ] },
+  ],
+}
+const binaryCompiled = compileTree(binaryTree)
+const binaryOp = JSON.parse(binaryCompiled.fragments[0].blocks.find((b) => b.type === 'branch').props.choices)[0].varOps[0]
+check('二元运算：a 用变量', binaryOp.aKind === 'var' && binaryOp.aVar === 'hp', JSON.stringify(binaryOp))
+check('二元运算：b 用字面量', binaryOp.bKind === 'lit' && binaryOp.bLit === '5', JSON.stringify(binaryOp))
+check('二元运算：binOp 保留', binaryOp.binOp === '-', JSON.stringify(binaryOp.binOp))
+
+const badOps = compileTree({
+  nodes: [{ id: 'c3', type: 'choice', options: [
+    { text: 'X', ops: [{ key: 'k', op: '%%', value: 1 }] },
+    { text: 'Y', ops: [{ value: 1 }] },
+  ] }],
+})
+const badChoices = JSON.parse(badOps.fragments[0].blocks.find((b) => b.type === 'branch').props.choices)
+check('非法 op 回退成 =', badChoices[0].varOps[0].op === '=', JSON.stringify(badChoices[0].varOps[0]))
+check('非法 op 有警告', badOps.warnings.some((w) => w.includes('不认识的 op')), JSON.stringify(badOps.warnings))
+check('无效 ops 被忽略并告知', badOps.warnings.some((w) => w.includes('ops 全部无效')), JSON.stringify(badOps.warnings))
+check('无有效 ops 时退化为 jump', badChoices[1].mode === 'jump' && badChoices[1].fragmentId === '', JSON.stringify(badChoices[1]))
+
+const mixed = compileTree({
+  nodes: [
+    { id: 'c4', type: 'choice', options: [
+      { text: '两样都要', next: 'x1', ops: [{ key: 'k', op: '+=', value: 1 }] },
+    ] },
+    { id: 'x1', type: 'narration', text: '继续。' },
+  ],
+})
+check('ops + next 同时给会警告并忽略 ops',
+  mixed.warnings.some((w) => w.includes('不能带变量操作')), JSON.stringify(mixed.warnings))
+const mixedChoice = JSON.parse(mixed.fragments[0].blocks.find((b) => b.type === 'branch').props.choices)[0]
+check('混合情况仍按 jump 处理', mixedChoice.mode === 'jump' && !mixedChoice.varOps, JSON.stringify(mixedChoice))
+
 await rm(dir, { recursive: true, force: true })
 
 async function addChapterSafe(projectDir, fragments, characters) {

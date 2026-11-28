@@ -13,13 +13,13 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.3.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.4.0/market/index.json
 ```
 
 > 三种写法，按需要挑：
-> - `@v0.3.0` — 版本固定，内容不可变（推荐）
+> - `@v0.4.0` — 版本固定，内容不可变（推荐）
 > - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
-> - `@c2f6920` — commit 直链，刚发布就想拿到最新版时用它
+> - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
 
 ### 直接装
 
@@ -68,9 +68,47 @@ dsh plugin add /path/to/gal-story-bridge
 节点类型：`narration`、`say`、`story`（整屏长文）、`comment`、`choice`、`end`、`block`（直通任意原始 block）。
 
 - `id` 可省略，按数组顺序自动命名 `n1、n2…`
-- 不带 `next` 的节点顺序接到下一个；`choice` 的每个选项必须写 `next`
+- 不带 `next` 的节点顺序接到下一个
 - `speaker` 不在角色表里会自动补建角色
 - `expression` 只在角色声明过该表情时才写入
+
+### 变量分支（好感度）
+
+选项支持三个额外字段——`ops`（改变量）、`when`（条件显示）、`default`（默认项）：
+
+```json
+{ "id": "n2", "type": "choice", "title": "怎么回应", "options": [
+  { "text": "认真听", "ops": [{ "key": "林昭好感", "op": "+=", "value": 2 }] },
+  { "text": "敷衍",   "ops": [{ "key": "林昭好感", "op": "-=", "value": 1 }] },
+  { "text": "留下",   "next": "n3", "when": "林昭好感 >= 3" },
+  { "text": "离开",   "next": "n4", "default": true }
+] }
+```
+
+翻译成 LetsGal 的结构：
+
+| 你写的 | 写进工程 |
+|---|---|
+| 无 `next` + 有 `ops` | `mode: "vars"` + `varOps[]`，选完只改变量、不跳转 |
+| 有 `next` | `mode: "jump"` + 指向新建片段 |
+| `when: "林昭好感 >= 3"` | `visibleIf` 原样透传 |
+| `default: true` | `isDefault: true` |
+
+`ops` 一条的写法：
+
+```json
+{ "key": "林昭好感", "op": "+=", "value": 2 }
+{ "key": "hp", "op": "=", "var": "hp", "b": 5, "binOp": "-" }
+```
+
+- `op` 取值 `=` `+=` `-=` `*=` `/=`，写错会回退成 `=` 并警告
+- 左侧：给 `value` 就是字面量，给 `var` 就是取变量
+- 右侧：给 `b` 是字面量，给 `bVar` 是变量，都不给表示没有右操作数
+- `binOp` 取值 `+` `-` `*` `/`
+
+> **`ops` 和 `next` 不能同时用。** LetsGal 的 jump 选项装不下变量操作——同时写会忽略 `ops` 并给出警告。要累积变量就去掉 `next`，要跳转就单独用 jump 选项。
+>
+> `when` 的表达式语法由 Studio 解释，插件只做透传。如果 Studio 提示「条件表达式问题」，按它给的写法调整那一行即可。
 
 `gal_story_build` 另外支持 `treeFile`（剧情树走文件，避免超长参数）和 `preview: true`（返回剧本摘要）。
 
@@ -157,6 +195,10 @@ node bin/gal-story.mjs build 第二章.json --dir ./我的gal --chapter 第二�
 # 校验
 node bin/gal-story.mjs check ./我的gal
 
+# 生图（自动挑后端：ComfyUI 在线就用它，否则用 API）
+node bin/gal-story.mjs image ./我的gal "1girl, silver hair, rainy platform" --kind character --template sdxl
+node bin/gal-story.mjs image ./我的gal "rainy station at night" --kind background --w 1024 --h 576 --steps 8
+
 # 用内置示例树生成一份可打开的演示工程
 node bin/gal-story.mjs demo ./演示 --preview
 ```
@@ -211,7 +253,7 @@ node bin/gal-story.mjs demo ./演示 --preview
 ## 测试
 
 ```bash
-node test/smoke.mjs               # 62 条：剧情树编译、工程读写、校验、会话读取、资源清单
+node test/smoke.mjs               # 80 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单
 node test/api-mock.mjs            # 20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
 node test/config.mjs              # 19 条：Config 加载与字段投影
 node test/format-audit.mjs <Studio保存过的工程> <生成的工程>   # 字段级对照
@@ -220,7 +262,7 @@ node test/imagegen.mjs probe                                  # 探测 ComfyUI
 node test/imagegen.mjs gen <工程目录> "<prompt>" --kind character --template sdxl
 ```
 
-合计 101 条断言。
+合计 119 条断言。
 
 ## 许可
 

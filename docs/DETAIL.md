@@ -1,4 +1,4 @@
-# Galgame 剧情桥
+﻿# Galgame 剧情桥
 
 把**聊天内容**变成**能在 LetsGal Studio 里直接打开的 galgame 工程**，连图像素材一起生成。
 
@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.3.1/market/index.json`
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.4.0/market/index.json`
 - **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
 
 装完要重启 DSH，Host 侧才会加载新模块。
@@ -63,7 +63,28 @@
 
 节点类型：`narration`、`say`、`story`（整屏长文）、`comment`、`choice`、`end`、`block`（直通任意原始 block，例如 `{"type":"block","block":{"type":"camera","props":{"zoom":"1.2"}}}`）。
 
-`id` 可省略（按数组顺序自动命名）。没有 `next` 的节点顺序接到下一个；`choice` 的每个选项必须写 `next`。
+`id` 可省略（按数组顺序自动命名）。没有 `next` 的节点顺序接到下一个。
+
+### 变量分支
+
+`choice` 的每个选项支持三个额外字段：
+
+```json
+{ "text": "认真听", "ops": [{ "key": "林昭好感", "op": "+=", "value": 2 }] }
+{ "text": "留下",   "next": "n3", "when": "林昭好感 >= 3" }
+{ "text": "离开",   "next": "n4", "default": true }
+```
+
+| 写法 | 结果 |
+|---|---|
+| 无 `next` + 有 `ops` | `mode: "vars"` + `varOps[]`，选完只改变量、不跳转 |
+| 有 `next` | `mode: "jump"` + 新建片段 |
+| `when` | 透传成 `visibleIf` |
+| `default: true` | 透传成 `isDefault` |
+
+`ops` 一条的结构：`key` 必填；`op` 取 `=` `+=` `-=` `*=` `/=`；左侧给 `value`（字面量）或 `var`（变量）；右侧给 `b` 或 `bVar`，都不给表示无右操作数；`binOp` 取 `+` `-` `*` `/`。
+
+**`ops` 与 `next` 互斥**——LetsGal 的 jump 选项装不下变量操作，同时写会忽略 `ops` 并警告。`when` 的表达式语法由 Studio 解释，插件只透传。
 
 两个细节：
 
@@ -159,12 +180,12 @@
 ## 测试
 
 ```bash
-node test/smoke.mjs       # 62 条：剧情树编译、工程读写、校验、会话读取、资源清单
+node test/smoke.mjs       # 80 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单
 node test/api-mock.mjs    # 20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
 node test/config.mjs      # 19 条：Config 加载与字段投影
 ```
 
-合计 101 条断言。`format-audit` 用来把生成的工程与 Studio 自己保存过的工程做逐字段对照。
+合计 119 条断言。`format-audit` 用来把生成的工程与 Studio 自己保存过的工程做逐字段对照。
 
 ## 不重启也能用：CLI
 
@@ -176,9 +197,11 @@ node bin/gal-story.mjs build 剧情树.json --dir ./我的gal --chapter 第一�
 node bin/gal-story.mjs build 第二章.json --dir ./我的gal --chapter 第二章 --mode addChapter
 node bin/gal-story.mjs check ./我的gal
 node bin/gal-story.mjs demo ./演示
+node bin/gal-story.mjs image ./我的gal "1girl, silver hair" --kind character --template sdxl
+node bin/gal-story.mjs image ./我的gal "rainy station" --kind background --w 1024 --h 576 --steps 8
 ```
 
-`chat` 把脚本打到 stdout、统计打到 stderr，可以直接接管道。`check` 的退出码：`0` 通过，`2` 有 error。
+`chat` 把脚本打到 stdout、统计打到 stderr，可以直接接管道。`check` 的退出码：`0` 通过，`2` 有 error。`image` 自动挑后端：ComfyUI 在线就用它，否则用 `GAL_IMAGE_API_*` 配置的 API。
 
 剧情树 JSON 里可以带 `characters`、`resolution`、`title`、`description`，CLI 会读出来。
 
