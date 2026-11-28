@@ -1,4 +1,4 @@
-# Galgame 剧情桥 · gal-story-bridge
+﻿# Galgame 剧情桥 · gal-story-bridge
 
 把聊天对话、聊天记录或一段大纲，变成**能在 LetsGal Studio 里直接打开的 galgame 工程**。
 
@@ -13,11 +13,11 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.4.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.5.0/market/index.json
 ```
 
 > 三种写法，按需要挑：
-> - `@v0.4.0` — 版本固定，内容不可变（推荐）
+> - `@v0.5.0` — 版本固定，内容不可变（推荐）
 > - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 > - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
 
@@ -38,6 +38,25 @@ dsh plugin add /path/to/gal-story-bridge
 | `gal_project_check` | 校验章节、片段、角色引用的完整性 |
 | `gal_image_backends` | 探测生图后端（ComfyUI 在线状态、显存、checkpoint、已配置的 API） |
 | `gal_gen_image` | 生成图像素材，落进 `assets/` 并登记进清单 |
+
+## Gal 创作模式（Agent preset）
+
+仓库里带了一个 agent preset。装进 DSH 之后，新建会话时它会和 standard / ptc / minimal / cordis 并列出现在 preset 选择器里，名字叫 **Gal 创作**。
+
+```bash
+# 把 presets/gal 整个目录拷到工作区，然后指向它
+dsh plugin add /path/to/presets/gal
+```
+
+或者在 DSH 里 **Plugins → Add plugin** 指向 `presets/gal` 目录。装完重启 DSH。
+
+它做三件事：
+
+- 给 agent 一段 galgame 创作的系统提示：工作流顺序、写作约定（一句台词一个 block、分支互斥规则）、边界（不碰音频与 Live2D、不编造世界观）
+- 挂上本插件的五个工具
+- 配好文件读写、搜索、web、todo，以及精简的 compaction
+
+preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸掉旧的**，否则两条声明会抢同一个位置。
 
 ## 三条素材来源
 
