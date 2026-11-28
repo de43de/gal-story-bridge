@@ -87,7 +87,15 @@
 后端来源：
 
 - **ComfyUI** — 默认 `http://127.0.0.1:8188`，可用 `comfyUrl` 或环境变量 `COMFYUI_URL` 覆盖。启动脚本在 `E:\绘图\启动ComfyUI.bat`。
-- **生图 API** — OpenAI 兼容的 `POST /v1/images/generations`，用 `GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）配置，也可逐次传参。
+- **生图 API** — OpenAI 兼容的 `POST /v1/images/generations`。
+
+配置优先级：**DSH 设置面板 → 环境变量 → 内置默认**。
+
+设置面板在 **Settings → Plugins → Galgame 剧情桥**，字段：`comfyUrl`、`comfyTemplate`、`comfyCheckpoint`、`imageApiBaseUrl`、`imageApiKey`、`imageApiModel`、`preferBackend`、`timeoutMs`。
+
+环境变量：`GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）、`COMFYUI_URL`。
+
+`imageApiKey` 会以明文存进 profile 的 patch 层，和 DSH 里其它插件的密钥一个待遇——介意的话就用环境变量，别写进设置。
 
 ## 素材清单格式
 

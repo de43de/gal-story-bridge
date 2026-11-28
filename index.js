@@ -10,7 +10,8 @@
  *   gal_project_check 校验工程结构与 fragment / character 引用完整性
  */
 import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
 import { parseChatLog, toScriptText } from './lib/chatlog.js'
 import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
@@ -28,6 +29,73 @@ import {
 
 export const name = 'gal-story-bridge'
 export const inject = ['tools']
+
+/**
+ * Config 需要 @deepseek-ai/schemastery。本插件是 link 到工作区的，按真实路径解析
+ * 找不到 profile 的 node_modules，所以显式从 profile 目录 require。
+ */
+function loadSchemastery() {
+  const seeds = []
+  if (process.env.DSH_PROFILE_DIR) seeds.push(join(process.env.DSH_PROFILE_DIR, 'package.json'))
+  if (process.env.DSH_HOME) seeds.push(join(process.env.DSH_HOME, 'package.json'))
+  seeds.push(join(process.cwd(), 'package.json'))
+  for (const seed of seeds) {
+    try {
+      return createRequire(seed)('@deepseek-ai/schemastery')
+    } catch {
+      /* 换下一个种子 */
+    }
+  }
+  return null
+}
+
+const z = loadSchemastery()
+
+/** 设置面板里的配置项 */
+export const Config = z
+  ? z.object({
+    comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址'),
+    comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板'),
+    comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认'),
+    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1'),
+    imageApiKey: z.string().default('').description('生图 API 密钥'),
+    imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名'),
+    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端'),
+    timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）'),
+  })
+  : undefined
+
+const DEFAULT_CONFIG = {
+  comfyUrl: 'http://127.0.0.1:8188',
+  comfyTemplate: 'sdxl',
+  comfyCheckpoint: '',
+  imageApiBaseUrl: '',
+  imageApiKey: '',
+  imageApiModel: 'gpt-image-1',
+  preferBackend: 'auto',
+  timeoutMs: 300000,
+}
+
+/** 设置优先，其次环境变量，最后内置默认 */
+function resolveConfig(config) {
+  const merged = { ...DEFAULT_CONFIG }
+  for (const [key, value] of Object.entries(config ?? {})) {
+    if (value !== undefined && value !== null && value !== '') merged[key] = value
+  }
+  if (!merged.imageApiBaseUrl) {
+    merged.imageApiBaseUrl = process.env.GAL_IMAGE_API_BASE || process.env.OPENAI_BASE_URL || ''
+  }
+  if (!merged.imageApiKey) {
+    merged.imageApiKey = process.env.GAL_IMAGE_API_KEY || process.env.OPENAI_API_KEY || ''
+  }
+  if (!merged.imageApiModel || merged.imageApiModel === DEFAULT_CONFIG.imageApiModel) {
+    merged.imageApiModel = process.env.GAL_IMAGE_API_MODEL || merged.imageApiModel
+  }
+  if (!merged.comfyUrl) {
+    merged.comfyUrl = process.env.COMFYUI_URL || DEFAULT_CONFIG.comfyUrl
+  }
+  return merged
+}
 
 const TREE_DOC = `剧情树对象：
 {
@@ -58,7 +126,9 @@ function clip(value, limit) {
   return `${raw.slice(0, limit)}\n…（已截断，共 ${raw.length} 字符）`
 }
 
-export function apply(ctx) {
+export function apply(ctx, rawConfig = {}) {
+  const settings = resolveConfig(rawConfig)
+
   ctx.tools.register({
     name: 'gal_chat_parse',
     description:
@@ -324,17 +394,23 @@ export function apply(ctx) {
       render: (_args, value) => text(value),
     },
     async execute(args) {
-      const base = args.comfyUrl || process.env.COMFYUI_URL || 'http://127.0.0.1:8188'
+      const base = args.comfyUrl || settings.comfyUrl
       const comfy = await comfyProbe(base)
-      const api = apiEnv()
       const payload = {
         comfyui: comfy,
         api: {
-          configured: Boolean(api.baseUrl),
-          baseUrl: api.baseUrl || undefined,
-          model: api.baseUrl ? api.model : undefined,
-          hasKey: Boolean(api.apiKey),
-          fromEnv: 'GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY / GAL_IMAGE_API_MODEL，或 OPENAI_BASE_URL / OPENAI_API_KEY',
+          configured: Boolean(settings.imageApiBaseUrl),
+          baseUrl: settings.imageApiBaseUrl || undefined,
+          model: settings.imageApiBaseUrl ? settings.imageApiModel : undefined,
+          hasKey: Boolean(settings.imageApiKey),
+          source: 'DSH 设置里的「Galgame 剧情桥」，其次环境变量 GAL_IMAGE_API_* / OPENAI_*',
+        },
+        settings: {
+          comfyUrl: settings.comfyUrl,
+          comfyTemplate: settings.comfyTemplate,
+          comfyCheckpoint: settings.comfyCheckpoint || '(模板默认)',
+          preferBackend: settings.preferBackend,
+          timeoutMs: settings.timeoutMs,
         },
         templates: Object.entries(COMFY_TEMPLATES).map(([key, value]) => ({
           key,
@@ -344,7 +420,7 @@ export function apply(ctx) {
         assetDirs: ASSET_DIRS,
         hint: comfy.online
           ? undefined
-          : 'ComfyUI 没有响应。可在 E:\\绘图 跑 启动ComfyUI.bat，或配置 api 后端（环境变量 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY）。',
+          : 'ComfyUI 没有响应。可在 E:\\绘图 跑 启动ComfyUI.bat，或在设置里配置生图 API。',
       }
       if (args.projectDir) {
         try {
@@ -409,14 +485,14 @@ export function apply(ctx) {
       if (!dirName) return `kind「${kind}」没有对应的资源目录。可用：${Object.keys(KIND_DIR).join(', ')}`
 
       const count = Math.max(1, Math.min(4, Math.floor(args.count ?? 1)))
-      const comfyUrl = args.comfyUrl || process.env.COMFYUI_URL || 'http://127.0.0.1:8188'
+      const comfyUrl = args.comfyUrl || settings.comfyUrl
       const api = {
-        baseUrl: args.apiBaseUrl || apiEnv().baseUrl,
-        apiKey: args.apiKey || apiEnv().apiKey,
-        model: args.apiModel || apiEnv().model,
+        baseUrl: args.apiBaseUrl || settings.imageApiBaseUrl,
+        apiKey: args.apiKey || settings.imageApiKey,
+        model: args.apiModel || settings.imageApiModel,
       }
 
-      let backend = args.backend ?? 'auto'
+      let backend = args.backend ?? settings.preferBackend ?? 'auto'
       let comfy = null
       if (backend === 'auto' || backend === 'comfyui') {
         comfy = await comfyProbe(comfyUrl)
@@ -434,7 +510,7 @@ export function apply(ctx) {
         if (!comfy.online) return JSON.stringify({ error: 'ComfyUI 没有响应', comfyui: comfy }, null, 2)
       }
 
-      const template = defaultTemplate(args.template)
+      const template = defaultTemplate(args.template ?? settings.comfyTemplate)
       const width = Number.isFinite(args.width) ? args.width : (kind === 'background' || kind === 'cg' ? 1920 : 1024)
       const height = Number.isFinite(args.height) ? args.height : (kind === 'background' || kind === 'cg' ? 1080 : 1536)
 
@@ -475,9 +551,9 @@ export function apply(ctx) {
               seed: Number.isFinite(args.seed) ? args.seed + (index - 1) : undefined,
               steps: args.steps,
               cfg: args.cfg,
-              checkpoint: args.checkpoint,
+              checkpoint: args.checkpoint || settings.comfyCheckpoint || undefined,
               prefix: `gal_${kind}_${stamp}`,
-              timeoutMs: args.timeoutMs,
+              timeoutMs: args.timeoutMs ?? settings.timeoutMs,
             })
             const record = await saveAsset(args.projectDir, { kind, dir: dirName, name, buffer: result.buffer })
             saved.push({ ...record, seed: result.seed })
@@ -506,14 +582,6 @@ export function apply(ctx) {
       }, 6000)
     },
   })
-}
-
-function apiEnv() {
-  return {
-    baseUrl: process.env.GAL_IMAGE_API_BASE || process.env.OPENAI_BASE_URL || '',
-    apiKey: process.env.GAL_IMAGE_API_KEY || process.env.OPENAI_API_KEY || '',
-    model: process.env.GAL_IMAGE_API_MODEL || 'gpt-image-1',
-  }
 }
 
 function withIndex(name, index) {

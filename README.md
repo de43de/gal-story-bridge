@@ -79,7 +79,20 @@ gal_gen_image(
   | `https://ark.cn-beijing.volces.com/api/v3` | `…/api/v3/images/generations` |
   | `https://open.bigmodel.cn/api/paas/v4` | `…/api/paas/v4/images/generations` |
 
-  配置方式二选一：环境变量
+  配置方式，**首选设置面板**：Settings → Plugins → Galgame 剧情桥，填这几项
+
+  | 设置项 | 说明 |
+  |---|---|
+  | `comfyUrl` | 本地 ComfyUI 地址，默认 `http://127.0.0.1:8188` |
+  | `comfyTemplate` | `sdxl` / `zimage` |
+  | `comfyCheckpoint` | checkpoint 文件名，留空用模板默认 |
+  | `imageApiBaseUrl` | 生图 API 基址 |
+  | `imageApiKey` | 生图 API 密钥 |
+  | `imageApiModel` | 模型名 |
+  | `preferBackend` | `auto` / `comfyui` / `api` |
+  | `timeoutMs` | 单张超时，默认 300000 |
+
+  设置优先，其次环境变量，最后内置默认。环境变量写法：
 
   ```powershell
   $env:GAL_IMAGE_API_BASE  = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -87,7 +100,7 @@ gal_gen_image(
   $env:GAL_IMAGE_API_MODEL = "wanx2.1-t2i-turbo"
   ```
 
-  或者每次调用时传 `apiBaseUrl` / `apiKey` / `apiModel`。
+  也可以每次调用时传 `apiBaseUrl` / `apiKey` / `apiModel` 临时覆盖。
 
   返回 `b64_json` 与返回 `url` 两种都支持（后者会二跳下载）。
 
