@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Galgame 剧情桥",
+    "description": "把聊天对话或聊天记录直接编译成 LetsGal Studio 工程：解析说话人、生成剧情树、写出章节片段与分支 block，并可校验引用完整性。只处理剧情结构，不处理图片与音频素材。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: gal-story-bridge
+      name: '@local/gal-story-bridge'

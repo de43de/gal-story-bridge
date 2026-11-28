@@ -1,0 +1,140 @@
+# Galgame 剧情桥
+
+把**聊天内容**变成**能在 LetsGal Studio 里直接打开的 galgame 工程**。只处理剧情结构——旁白、台词、分支、片段——图片和音频素材不碰。
+
+## 它解决什么
+
+做 galgame 最慢的一段不是写，是把写好的文字搬进编辑器：一句台词一个块、一个分支一个片段、一个片段一个跳转。这个插件把这段变成一次工具调用。
+
+三种素材来源：
+
+1. **和模型聊天**：把这段对话本身当素材（`source: "session"`）。
+2. **聊天记录文件**：微信 / QQ 导出文本、带时间戳的日志、`昵称：内容` 的纯文本、JSON 数组。
+3. **直接给原文**：把片段贴进参数里。
+
+## 三个工具
+
+### `gal_chat_parse`
+
+还原说话人轮次，输出紧凑脚本 + 说话人统计，交给模型改写。
+
+- `path` / `text` / `source: "session"` 三选一
+- `format`：`auto`（默认）、`plain`、`wechat`、`qq`、`json`
+- `maxChars`：返回脚本字符上限，默认 12000
+- `source: "session"` 时还有：`lastTurns`（只取最后 N 条）、`userLabel` / `assistantLabel`（说话人标签，默认「我 / 你」）、`includeAssistant: false`（只收自己说的话）
+
+### `gal_story_build`
+
+把剧情树编译成 LetsGal 工程。
+
+- `mode: "new"` — 新建工程目录（目录需不存在或为空）
+- `mode: "addChapter"` — 往已有工程追加一章，自动合并同名角色
+- `treeFile` — 剧情树写在 JSON 文件里，避免把整棵树塞进参数；与 `tree` 二选一，两个都给时以 `tree` 为准
+- `preview: true` — 顺手返回生成后的剧本摘要（前 40 行），不打开 Studio 也能核对
+- 剧情树里带 `characters` 数组时，会当作角色表使用（与 `characters` 参数等效）
+
+剧情树写法：
+
+```json
+{
+  "start": "n1",
+  "nodes": [
+    { "id": "n1", "type": "narration", "text": "雨夜，站台的灯忽明忽暗。" },
+    { "id": "n2", "type": "say", "speaker": "林昭", "text": "你来了。" },
+    { "id": "n3", "type": "choice", "title": "怎么回应", "options": [
+      { "text": "留下", "next": "n4" },
+      { "text": "离开", "next": "n5" }
+    ] },
+    { "id": "n4", "type": "say", "speaker": "我", "text": "我不走了。", "next": "n6" },
+    { "id": "n5", "type": "narration", "text": "我转身走进雨里。" },
+    { "id": "n6", "type": "end", "text": "雨停了。" }
+  ]
+}
+```
+
+节点类型：`narration`、`say`、`story`（整屏长文）、`comment`、`choice`、`end`、`block`（直通任意原始 block，例如 `{"type":"block","block":{"type":"camera","props":{"zoom":"1.2"}}}`）。
+
+`id` 可省略（按数组顺序自动命名）。没有 `next` 的节点顺序接到下一个；`choice` 的每个选项必须写 `next`。
+
+两个细节：
+
+- **`expression` 只在角色声明过这个表情时才会写入。** 角色表里 `expressions: ["微笑"]` 之后，`"expression": "微笑"` 才会进 `props`；没声明的会被省略并给出警告，否则 Studio 会去找一个不存在的表情资源。
+- **`speaker` 不在角色表里会自动补建角色**（带 uuid），所以先随手写名字也能跑；补建的角色没有表情，需要你在 Studio 里补。
+
+### `gal_project_check`
+
+校验章节文件、`main` 片段、`branch` / `if` / `callFragment` 的 `fragmentId`、`dialogue` 的 `characterId` 是否能解析，并返回章节与角色概览。
+
+还会报两类结构问题：**空片段**（没有任何 block）和**孤立片段**（没有任何 branch / if / callFragment 指向它，玩家走不到）。两者都只是 warn，不影响 `ok`。
+
+## 生成出来的工程长什么样
+
+```
+<projectDir>/
+├─ project.json                                    章节顺序、分辨率、窗口设置
+├─ characters.json                                 角色表（id / name / expressions）
+├─ chapters/<章节名>.json                            id + name + fragments[]
+│    fragments[0] = main                            线性开场
+│    fragments[1..] = 分支A_留下 / 分支B_离开 …      每个选项一条独立片段
+├─ assets/.manifest.json
+├─ ui/@avg.internal.default-shell/choice-dialog.json  选项框 UI（青绿玻璃风）
+└─ .studio/state.json                               打开时定位到 main 第一个块
+```
+
+`main` 里的 `branch` block 用 `props.choices`（JSON 字符串）记录选项，每项 `{ mode: "jump", text, fragmentId }`。
+
+## 两个设计取舍
+
+**分支路径互相隔离。** 每条分支片段在结尾写 `endChapter`，所以一条分支跑完就收束本章，不会因为片段顺序执行而串到别的分支上。这让控制流确定，代价是「分支后合流再继续」不会自动发生。
+
+**合流点按路径展开。** 如果剧情树里两个分支指向同一节点，那个节点之后的全部内容会在每条路径上各生成一份。体积换确定性。展开上限 20000 个 block，超出会停下并给出警告。
+
+## 边界
+
+- 不生成也不引用任何图片、音频、Live2D 素材。`scene` / `showCharacter` 这类需要资源 id 的 block 请用 `block` 直通，并自己填已有的资源 id。
+- 不会改动已存在的其它章节；`addChapter` 只追加。
+- 章节重名会自动加时间戳后缀并给出警告。
+
+## 不重启也能用：CLI
+
+Host 插件改动要重启 DSH 才加载新代码，但整套逻辑是独立的 `lib/`，命令行入口直接调它：
+
+```bash
+node bin/gal-story.mjs chat 聊天记录.txt
+node bin/gal-story.mjs build 剧情树.json --dir ./我的gal --chapter 第一章
+node bin/gal-story.mjs build 第二章.json --dir ./我的gal --chapter 第二章 --mode addChapter
+node bin/gal-story.mjs check ./我的gal
+node bin/gal-story.mjs demo ./演示
+```
+
+`chat` 把脚本打到 stdout、统计打到 stderr，可以直接接管道。`check` 的退出码：`0` 通过，`2` 有 error。
+
+剧情树 JSON 里可以带 `characters`、`resolution`、`title`、`description`，CLI 会读出来。
+
+## 怎么验收
+
+生成完之后用 `gal_project_check` 跑一次，`ok: true` 且没有 error 就说明引用闭合。
+
+到 Studio 里再确认一次：打开 LetsGal Studio →「打开工程」→ 选生成出来的目录。应当能看到 `main` 片段里的旁白与台词，分支片段出现在剧情树里，`branch` block 展开成可点的选项列表。
+
+**改了插件代码之后要重启 DSH。** Host 侧是普通的 ESM 模块，运行中的进程会一直用加载时的那一代代码；只改 `lib/*.js` 不重启，工具行为还是旧的。
+
+## 会话模式读的是哪条 API
+
+`source:"session"` 走 `session.surface.nodes`（seq 数组）+ `session.eventAt(seq)`，正文取 `event.data.content` 里 `type: "text"` 的块。**没有 `session.events` 这种东西**——按那个写会永远读到空。
+
+两种消息的 data 形状不一样，这点最容易写错：
+
+```
+'user/message'      → data 就是 UserMessage 本身        → data.content
+'assistant/message' → data 是 { turn, step, message }   → data.message.content
+```
+
+注入过滤的判据是 **`source.kind` 存在且不等于 `'user'`**。`'user'` 才是用户本人在说话；记忆插件和 profile 注入会带自定义 kind（如 `'feed-the-seek-profile'`）。按「kind 存在就跳过」写，会把用户自己的话全部丢掉——这个坑踩过一次。
+
+说话人标签默认是「我 / 你」，可在调用时改成角色名。
+
+## 格式对齐情况
+
+`project.json`（52 个字段）与 `characters.json`（11 个字段）和 Studio 自己保存的工程逐字段一致，`narration` block 的字段集也一致（含 `props.voiceHash` 空串——那是 TTS 运行时回填位，Studio 落盘时会写空值）。`dialogue` / `branch` / `endChapter` 依据 Studio 1.11.0 内嵌的 block schema 生成，字段取自 schema 声明：`branch` 的 `choices` 是 JSON 字符串，每项 `{ mode, text, fragmentId }`；`branch` 不带 `content`（schema 里 `content: "none"`）。
+

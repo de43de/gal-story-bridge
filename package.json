@@ -1,0 +1,50 @@
+{
+  "name": "@local/gal-story-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "把聊天记录或对话内容转成 galgame 剧情树，并直接写成 LetsGal Studio 可直接打开的工程（只处理剧情树，不处理图片素材）。",
+  "license": "MIT",
+  "author": "de43de",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "letsgal",
+    "galgame",
+    "visual-novel",
+    "avg",
+    "story-tree"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/de43de/gal-story-bridge.git"
+  },
+  "homepage": "https://github.com/de43de/gal-story-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/de43de/gal-story-bridge/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "bin": {
+    "gal-story": "./bin/gal-story.mjs"
+  },
+  "files": [
+    "index.js",
+    "bin",
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

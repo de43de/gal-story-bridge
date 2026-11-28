@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Galgame story bridge",
+    "description": "Compiles chat conversations or exported chat logs into a LetsGal Studio project: parses speakers, builds a story tree, writes chapter fragments and branch blocks, and checks reference integrity. Story structure only — no image or audio assets.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "start": "n1",
+  "nodes": [
+    { "id": "n1", "type": "narration", "text": "[b]三月十四日 · 二十二时四十一分[/b]" },
+    { "id": "n2", "type": "narration", "text": "末班车还有十分钟。站台顶棚漏着雨，灯管一闪一闪，像随时会熄。" },
+    { "id": "n3", "type": "say", "speaker": "林昭", "expression": "平静", "position": "center", "text": "末班车还有十分钟。" },
+    { "id": "n4", "type": "say", "speaker": "我", "text": "我知道。" },
+    { "id": "n5", "type": "say", "speaker": "林昭", "text": "那你为什么还站在这儿。" },
+    { "id": "n6", "type": "say", "speaker": "我", "text": "因为你在等。" },
+    { "id": "n7", "type": "say", "speaker": "林昭", "text": "我没有等任何人。" },
+    { "id": "n8", "type": "narration", "text": "她把围巾往上拉了拉，遮住半张脸。雨声忽然变得很清楚。" },
+    {
+      "id": "n9",
+      "type": "choice",
+      "title": "最后十分钟",
+      "options": [
+        { "text": "把伞递过去", "next": "n10" },
+        { "text": "什么都不做", "next": "n13" },
+        { "text": "问她要不要一起走", "next": "n16" }
+      ]
+    },
+    { "id": "n10", "type": "say", "speaker": "我", "text": "拿着。" },
+    { "id": "n11", "type": "narration", "text": "她没有接，只是看着伞骨上滑下来的水珠。" },
+    { "id": "n12", "type": "say", "speaker": "林昭", "expression": "动摇", "text": "……你这个人真麻烦。", "next": "n19" },
+    { "id": "n13", "type": "narration", "text": "我没有动。风穿过站台，把两个人的影子吹向同一个方向。" },
+    { "id": "n14", "type": "say", "speaker": "林昭", "text": "风太大了，你回去吧。" },
+    { "id": "n15", "type": "say", "speaker": "我", "text": "车来了我自然就走。", "next": "n19" },
+    { "id": "n16", "type": "say", "speaker": "我", "text": "一起走吗。" },
+    { "id": "n17", "type": "narration", "text": "远处传来列车进站的轰鸣，压过了她没说出口的那半个字。" },
+    { "id": "n18", "type": "say", "speaker": "林昭", "expression": "微笑", "text": "你终于问了。", "next": "n22" },
+    { "id": "n19", "type": "narration", "text": "车灯切开雨幕。她先上了车，隔着玻璃看我。" },
+    { "id": "n20", "type": "say", "speaker": "林昭", "text": "明天还来吗。" },
+    { "id": "n21", "type": "narration", "text": "车门合上之前，我点了头。", "next": "n24" },
+    { "id": "n22", "type": "narration", "text": "我们一起上了车。雨被关在门外。" },
+    { "id": "n23", "type": "say", "speaker": "林昭", "text": "这条线，我坐了三年，第一次觉得它开得太快。", "next": "n24" },
+    { "id": "n24", "type": "end", "text": "—— 第一章 完 ——" }
+  ]
+}
