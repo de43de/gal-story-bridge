@@ -66,7 +66,27 @@ gal_gen_image(
 **两个后端**：
 
 - **ComfyUI** — 默认 `http://127.0.0.1:8188`（`comfyUrl` 或 `COMFYUI_URL` 覆盖）。启动用 `E:\绘图\启动ComfyUI.bat`。
-- **生图 API** — OpenAI 兼容 `POST /v1/images/generations`。配 `GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`，或逐次传 `apiBaseUrl` / `apiKey` / `apiModel`。
+- **生图 API** — 任意 OpenAI 兼容的 `images/generations`。地址拼接会自己判断版本段：
+
+  | 你填的 base | 实际请求 |
+  |---|---|
+  | `https://api.openai.com` | `…/v1/images/generations` |
+  | `https://api.openai.com/v1` | `…/v1/images/generations`（不会重复） |
+  | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `…/compatible-mode/v1/images/generations` |
+  | `https://ark.cn-beijing.volces.com/api/v3` | `…/api/v3/images/generations` |
+  | `https://open.bigmodel.cn/api/paas/v4` | `…/api/paas/v4/images/generations` |
+
+  配置方式二选一：环境变量
+
+  ```powershell
+  $env:GAL_IMAGE_API_BASE  = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  $env:GAL_IMAGE_API_KEY   = "sk-…"
+  $env:GAL_IMAGE_API_MODEL = "wanx2.1-t2i-turbo"
+  ```
+
+  或者每次调用时传 `apiBaseUrl` / `apiKey` / `apiModel`。
+
+  返回 `b64_json` 与返回 `url` 两种都支持（后者会二跳下载）。
 
 `backend: "auto"`（默认）会先探 ComfyUI，在线就用它，否则落到 API。
 
@@ -166,6 +186,7 @@ node test/format-audit.mjs <Studio保存过的工程> <生成的工程>   # 字�
 node test/regen-demo.mjs <目标目录>                           # 重新生成演示工程
 node test/imagegen.mjs probe                                # 探测 ComfyUI
 node test/imagegen.mjs gen <工程目录> "<prompt>" --kind character --template sdxl
+node test/api-mock.mjs                                      # 用本地 mock 端点验证 API 路径（不需要真 key）
 ```
 
 ## 许可
