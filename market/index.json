@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "title": {
+    "en": "de43de · DSH plugins",
+    "zh": "de43de · DSH 插件"
+  },
+  "description": {
+    "en": "DeepSeek Harness plugins by de43de.",
+    "zh": "de43de 的 DeepSeek Harness 插件。"
+  },
+  "metadata": {
+    "categories": {
+      "creation": {
+        "title": {
+          "en": "Creation",
+          "zh": "创作"
+        }
+      }
+    },
+    "labels": {
+      "letsgal": {
+        "title": {
+          "en": "LetsGal Studio",
+          "zh": "LetsGal Studio"
+        }
+      },
+      "chat-import": {
+        "title": {
+          "en": "Chat import",
+          "zh": "聊天导入"
+        }
+      },
+      "visual-novel": {
+        "title": {
+          "en": "Visual novel",
+          "zh": "视觉小说"
+        }
+      }
+    },
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "@local/gal-story-bridge",
+      "title": {
+        "en": "Galgame story bridge",
+        "zh": "Galgame 剧情桥"
+      },
+      "description": {
+        "en": "Compiles chat conversations or exported chat logs into a LetsGal Studio project: parses speakers, builds a story tree, writes chapter fragments and branch blocks, and checks reference integrity. Story structure only — no image or audio assets.",
+        "zh": "把聊天对话或聊天记录直接编译成 LetsGal Studio 工程：解析说话人、生成剧情树、写出章节片段与分支 block，并可校验引用完整性。只处理剧情结构，不含图片与音频素材。"
+      },
+      "icon": "https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@main/icon.svg",
+      "author": "de43de",
+      "homepage": "https://github.com/de43de/gal-story-bridge",
+      "repository": {
+        "url": "https://github.com/de43de/gal-story-bridge"
+      },
+      "metadata": {
+        "category": "creation",
+        "keywords": [
+          "letsgal",
+          "galgame",
+          "visual-novel",
+          "avg",
+          "story-tree",
+          "chat-import"
+        ],
+        "labels": [
+          "letsgal",
+          "chat-import",
+          "visual-novel"
+        ],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1795878230,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/de43de/gal-story-bridge.git",
+            "commit": "0e8e8b71b3f33df76df8687a2ce243ee553a20cc"
+          },
+          "engines": {}
+        }
+      ]
+    }
+  ]
+}
