@@ -1,4 +1,4 @@
-﻿# Galgame 剧情桥 · gal-story-bridge
+# Galgame 剧情桥 · gal-story-bridge
 
 把聊天对话、聊天记录或一段大纲，变成**能在 LetsGal Studio 里直接打开的 galgame 工程**。
 

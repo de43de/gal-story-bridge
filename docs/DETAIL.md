@@ -1,4 +1,4 @@
-﻿# Galgame 剧情桥
+# Galgame 剧情桥
 
 把**聊天内容**变成**能在 LetsGal Studio 里直接打开的 galgame 工程**，连图像素材一起生成。
 
