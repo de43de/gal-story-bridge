@@ -228,6 +228,48 @@ check('空片段被报出来', orphanReport.issues.some((i) => i.message.include
 check('只有 warn 时仍然 ok', orphanReport.ok === true, JSON.stringify(orphanReport.issues.map((i) => i.level)))
 await rm(orphanDir, { recursive: true, force: true })
 
+console.log('\n[13] 资源清单（assets/.manifest.json）')
+const { saveAsset, readManifest, normalizeAssetPath, ASSET_DIRS } = await import('../lib/manifest.js')
+const { createHash } = await import('node:crypto')
+const assetDir = join(tmpdir(), `gal-bridge-assets-${Date.now()}`)
+await mkdirTest(assetDir, { recursive: true })
+await writeTestFile(join(assetDir, 'project.json'), JSON.stringify({ id: 'p', name: 'a', chapterOrder: [] }), 'utf8')
+
+const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02])
+const expectedHash = createHash('md5').update(pngBytes).digest('hex')
+const saved1 = await saveAsset(assetDir, { kind: 'character', name: '林昭', buffer: pngBytes })
+check('落盘到白名单目录 characters/', saved1.relativePath === 'characters/林昭.png', saved1.relativePath)
+check('键是文件内容 MD5', saved1.hash === expectedHash, `${saved1.hash} vs ${expectedHash}`)
+const manifest1 = await readManifest(assetDir)
+check('清单登记了这一条', Object.keys(manifest1.entries).length === 1, JSON.stringify(Object.keys(manifest1.entries)))
+check('清单字段形状', manifest1.entries[saved1.hash].path === 'characters/林昭.png'
+  && typeof manifest1.entries[saved1.hash].size === 'number'
+  && typeof manifest1.entries[saved1.hash].updatedAt === 'number', JSON.stringify(manifest1.entries[saved1.hash]))
+check('background 与 cg 都进 backgrounds', (await saveAsset(assetDir, { kind: 'cg', name: 'cg1', buffer: Buffer.from([1, 2, 3]) })).relativePath.startsWith('backgrounds/'))
+
+const png2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff])
+await saveAsset(assetDir, { kind: 'character', name: '林昭', buffer: png2 })
+const manifest2 = await readManifest(assetDir)
+const samePath = Object.values(manifest2.entries).filter((e) => e.path === 'characters/林昭.png')
+check('同路径换内容只剩一条', samePath.length === 1, JSON.stringify(samePath))
+check('旧 hash 已移除', !manifest2.entries[expectedHash], JSON.stringify(Object.keys(manifest2.entries)))
+
+let rejected = false
+try {
+  await saveAsset(assetDir, { kind: 'character', dir: 'not-a-dir', name: 'x', buffer: pngBytes })
+} catch {
+  rejected = true
+}
+check('白名单外的目录被拒', rejected)
+check('normalizeAssetPath 拒绝非法路径',
+  normalizeAssetPath('characters/x.png') === 'characters/x.png'
+  && normalizeAssetPath('../evil.png') === null
+  && normalizeAssetPath('C:/x.png') === null
+  && normalizeAssetPath('characters') === null
+  && normalizeAssetPath('fake/x.png') === null)
+check('白名单是 Studio 的那 11 个', ASSET_DIRS.length === 11 && ASSET_DIRS.includes('backgrounds') && ASSET_DIRS.includes('characters'))
+await rm(assetDir, { recursive: true, force: true })
+
 await rm(dir, { recursive: true, force: true })
 
 async function addChapterSafe(projectDir, fragments, characters) {

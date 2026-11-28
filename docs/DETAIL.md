@@ -67,6 +67,50 @@
 
 还会报两类结构问题：**空片段**（没有任何 block）和**孤立片段**（没有任何 branch / if / callFragment 指向它，玩家走不到）。两者都只是 warn，不影响 `ok`。
 
+### `gal_image_backends`
+
+探测生图后端：本地 ComfyUI 的在线状态、显存、可用 checkpoint，以及已配置的生图 API。生图前先跑它。
+
+### `gal_gen_image`
+
+生成图像素材并直接落进工程：按 `kind` 写进 `assets` 的对应白名单目录，并登记进 `assets/.manifest.json`。
+
+| 参数 | 说明 |
+|---|---|
+| `projectDir` / `prompt` | 必填 |
+| `kind` | `background` `character` `cg` `ui` `particle` `transition` `dynamic`，决定目录 |
+| `backend` | `auto`（默认）/ `comfyui` / `api` |
+| `template` | `sdxl`（Illustrious-XL，832×1216，28 步）/ `zimage`（Z-Image-Turbo GGUF，1024×1024，8 步） |
+| `negative` / `width` / `height` / `seed` / `steps` / `cfg` / `checkpoint` | 覆盖模板默认值 |
+| `count` | 张数，最多 4 |
+
+后端来源：
+
+- **ComfyUI** — 默认 `http://127.0.0.1:8188`，可用 `comfyUrl` 或环境变量 `COMFYUI_URL` 覆盖。启动脚本在 `E:\绘图\启动ComfyUI.bat`。
+- **生图 API** — OpenAI 兼容的 `POST /v1/images/generations`，用 `GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）配置，也可逐次传参。
+
+## 素材清单格式
+
+`assets/.manifest.json` 的形状是从 Studio 1.11.0 的校验代码还原出来的，两条硬规则：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "<文件内容 MD5，32 位小写 hex>": {
+      "path": "characters/林昭.png",
+      "size": 607332,
+      "updatedAt": 1795878803816
+    }
+  }
+}
+```
+
+1. **键必须是文件内容的 MD5**。Studio 按 hash 索引资源，还会重算校验；文件被改过、hash 对不上，就当这份资源不存在。
+2. **`path` 相对 `assets/`，第一段必须在白名单里**：`backgrounds` `characters` `dynamic` `ui` `particles` `transitions` `bgm` `se` `voice` `fonts` `video`（注意是复数）。不在白名单的 path，整条被丢弃。
+
+所以 `kind` 与目录不是一一对应：`background` 和 `cg` 都进 `backgrounds`。
+
 ## 生成出来的工程长什么样
 
 ```

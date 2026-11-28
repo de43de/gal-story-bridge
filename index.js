@@ -16,6 +16,15 @@ import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
 import { createProject, addChapter, validateProject, describeProject, readCharacters } from './lib/project.js'
 import { renderPreview } from './lib/preview.js'
+import { ASSET_DIRS, KIND_DIR, saveAsset, listAssets } from './lib/manifest.js'
+import {
+  COMFY_TEMPLATES,
+  defaultTemplate,
+  comfyProbe,
+  comfyGenerate,
+  apiGenerate,
+  NEGATIVE_DEFAULT,
+} from './lib/imagegen.js'
 
 export const name = 'gal-story-bridge'
 export const inject = ['tools']
@@ -297,4 +306,217 @@ export function apply(ctx) {
       return clip(payload, 8000)
     },
   })
+
+  ctx.tools.register({
+    name: 'gal_image_backends',
+    description:
+      '探测可用的生图后端：本地 ComfyUI（在线状态、显存、可用 checkpoint）与已配置的生图 API，并列出工程里已有的图像资源。生图前先调用它确认后端可用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        comfyUrl: { type: 'string', description: 'ComfyUI 地址，默认 http://127.0.0.1:8188；也可用环境变量 COMFYUI_URL。' },
+        projectDir: { type: 'string', description: '可选。给了就一并返回该工程已有资源与可用的资源目录。' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    async execute(args) {
+      const base = args.comfyUrl || process.env.COMFYUI_URL || 'http://127.0.0.1:8188'
+      const comfy = await comfyProbe(base)
+      const api = apiEnv()
+      const payload = {
+        comfyui: comfy,
+        api: {
+          configured: Boolean(api.baseUrl),
+          baseUrl: api.baseUrl || undefined,
+          model: api.baseUrl ? api.model : undefined,
+          hasKey: Boolean(api.apiKey),
+          fromEnv: 'GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY / GAL_IMAGE_API_MODEL，或 OPENAI_BASE_URL / OPENAI_API_KEY',
+        },
+        templates: Object.entries(COMFY_TEMPLATES).map(([key, value]) => ({
+          key,
+          label: value.label,
+          defaultSize: value.defaultSize,
+        })),
+        assetDirs: ASSET_DIRS,
+        hint: comfy.online
+          ? undefined
+          : 'ComfyUI 没有响应。可在 E:\\绘图 跑 启动ComfyUI.bat，或配置 api 后端（环境变量 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY）。',
+      }
+      if (args.projectDir) {
+        try {
+          payload.existing = await listAssets(args.projectDir)
+        } catch (error) {
+          payload.existing = { error: error.message }
+        }
+      }
+      return clip(payload, 8000)
+    },
+  })
+
+  ctx.tools.register({
+    name: 'gal_gen_image',
+    description:
+      '生成图像素材并直接落进 LetsGal 工程：按 kind 写进 assets 的对应白名单目录，登记进 assets/.manifest.json（MD5 键），Studio 里立刻可选。支持本地 ComfyUI 与 OpenAI 兼容的生图 API。',
+    parameters: {
+      type: 'object',
+      properties: {
+        projectDir: { type: 'string', description: 'LetsGal 工程目录绝对路径（必须已有 project.json）。' },
+        prompt: { type: 'string', description: '正向提示词。' },
+        kind: {
+          type: 'string',
+          enum: ['background', 'character', 'cg', 'ui', 'particle', 'transition', 'dynamic'],
+          description: '素材类型，决定落进哪个目录：background/cg → backgrounds，character → characters，其余同名目录。默认 background。',
+        },
+        name: { type: 'string', description: '文件名（不含目录）。不给就按时间戳命名。' },
+        negative: { type: 'string', description: '负向提示词，仅 ComfyUI 生效。不给就用内置默认负词。' },
+        width: { type: 'number', description: '宽。默认按类型：background/cg 1920、character 1024，高按模板比例。' },
+        height: { type: 'number', description: '高。默认 background/cg 1080、character 1536。' },
+        backend: {
+          type: 'string',
+          enum: ['auto', 'comfyui', 'api'],
+          description: 'auto 默认：ComfyUI 在线就用它，否则用已配置的 api。',
+        },
+        template: {
+          type: 'string',
+          enum: ['sdxl', 'zimage'],
+          description: 'ComfyUI 工作流模板：sdxl = Illustrious-XL（832x1216，28 步），zimage = Z-Image-Turbo GGUF（1024x1024，8 步）。默认 sdxl。',
+        },
+        seed: { type: 'number', description: '随机种子。不给就随机。' },
+        steps: { type: 'number', description: '采样步数，覆盖模板默认值。' },
+        cfg: { type: 'number', description: 'CFG，覆盖模板默认值。' },
+        checkpoint: { type: 'string', description: 'ComfyUI checkpoint 文件名，覆盖模板默认值。' },
+        count: { type: 'number', description: '生成张数，默认 1，最多 4。' },
+        comfyUrl: { type: 'string', description: 'ComfyUI 地址，默认 http://127.0.0.1:8188。' },
+        apiBaseUrl: { type: 'string', description: '生图 API 基址，覆盖环境变量。' },
+        apiKey: { type: 'string', description: '生图 API 密钥，覆盖环境变量。' },
+        apiModel: { type: 'string', description: '生图 API 模型名，覆盖环境变量。' },
+        timeoutMs: { type: 'number', description: '单张超时毫秒，默认 300000。' },
+      },
+      required: ['projectDir', 'prompt'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    async execute(args) {
+      const kind = args.kind ?? 'background'
+      const dirName = KIND_DIR[kind]
+      if (!dirName) return `kind「${kind}」没有对应的资源目录。可用：${Object.keys(KIND_DIR).join(', ')}`
+
+      const count = Math.max(1, Math.min(4, Math.floor(args.count ?? 1)))
+      const comfyUrl = args.comfyUrl || process.env.COMFYUI_URL || 'http://127.0.0.1:8188'
+      const api = {
+        baseUrl: args.apiBaseUrl || apiEnv().baseUrl,
+        apiKey: args.apiKey || apiEnv().apiKey,
+        model: args.apiModel || apiEnv().model,
+      }
+
+      let backend = args.backend ?? 'auto'
+      let comfy = null
+      if (backend === 'auto' || backend === 'comfyui') {
+        comfy = await comfyProbe(comfyUrl)
+        if (backend === 'auto') backend = comfy.online ? 'comfyui' : (api.baseUrl ? 'api' : '')
+        if (!backend) {
+          return JSON.stringify({
+            error: '没有可用的生图后端',
+            comfyui: comfy,
+            hint: '启动本地 ComfyUI（E:\\绘图\\启动ComfyUI.bat），或设置 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY 后重试。',
+          }, null, 2)
+        }
+      }
+      if (backend === 'comfyui' && !comfy) {
+        comfy = await comfyProbe(comfyUrl)
+        if (!comfy.online) return JSON.stringify({ error: 'ComfyUI 没有响应', comfyui: comfy }, null, 2)
+      }
+
+      const template = defaultTemplate(args.template)
+      const width = Number.isFinite(args.width) ? args.width : (kind === 'background' || kind === 'cg' ? 1920 : 1024)
+      const height = Number.isFinite(args.height) ? args.height : (kind === 'background' || kind === 'cg' ? 1080 : 1536)
+
+      const saved = []
+      const errors = []
+      const stamp = Date.now()
+      try {
+        if (backend === 'api') {
+          const images = await apiGenerate({
+            baseUrl: api.baseUrl,
+            apiKey: api.apiKey,
+            model: api.model,
+            prompt: args.prompt,
+            count,
+            size: `${Math.round(width)}x${Math.round(height)}`,
+          })
+          let index = 0
+          for (const image of images) {
+            index += 1
+            const name = args.name
+              ? (images.length > 1 ? withIndex(args.name, index) : args.name)
+              : `${kind}-${stamp}${images.length > 1 ? `-${index}` : ''}`
+            const record = await saveAsset(args.projectDir, { kind, dir: dirName, name, buffer: image.buffer })
+            saved.push(record)
+          }
+        } else {
+          for (let index = 1; index <= count; index += 1) {
+            const name = args.name
+              ? (count > 1 ? withIndex(args.name, index) : args.name)
+              : `${kind}-${stamp}${count > 1 ? `-${index}` : ''}`
+            const result = await comfyGenerate({
+              baseUrl: comfyUrl,
+              workflow: template.workflow,
+              prompt: args.prompt,
+              negative: args.negative ?? NEGATIVE_DEFAULT,
+              width,
+              height,
+              seed: Number.isFinite(args.seed) ? args.seed + (index - 1) : undefined,
+              steps: args.steps,
+              cfg: args.cfg,
+              checkpoint: args.checkpoint,
+              prefix: `gal_${kind}_${stamp}`,
+              timeoutMs: args.timeoutMs,
+            })
+            const record = await saveAsset(args.projectDir, { kind, dir: dirName, name, buffer: result.buffer })
+            saved.push({ ...record, seed: result.seed })
+          }
+        }
+      } catch (error) {
+        errors.push(error.message)
+      }
+
+      return clip({
+        backend,
+        template: backend === 'comfyui' ? template.key : undefined,
+        size: `${Math.round(width)}x${Math.round(height)}`,
+        saved: saved.map((item) => ({
+          path: item.relativePath,
+          hash: item.hash,
+          size: item.size,
+          seed: item.seed,
+          replaced: item.replaced,
+          abs: item.fullPath,
+        })),
+        errors: errors.length > 0 ? errors : undefined,
+        next: saved.length > 0
+          ? 'Studio 若已打开工程，切回它会重扫 assets；或者重新打开工程即可在资源面板看到。'
+          : undefined,
+      }, 6000)
+    },
+  })
+}
+
+function apiEnv() {
+  return {
+    baseUrl: process.env.GAL_IMAGE_API_BASE || process.env.OPENAI_BASE_URL || '',
+    apiKey: process.env.GAL_IMAGE_API_KEY || process.env.OPENAI_API_KEY || '',
+    model: process.env.GAL_IMAGE_API_MODEL || 'gpt-image-1',
+  }
+}
+
+function withIndex(name, index) {
+  const match = /^(.*?)(\.[a-zA-Z0-9]{2,5})$/u.exec(name)
+  return match ? `${match[1]}-${index}${match[2]}` : `${name}-${index}`
 }

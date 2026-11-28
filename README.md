@@ -32,6 +32,58 @@ dsh plugin add /path/to/gal-story-bridge
 | `gal_chat_parse` | 读聊天记录（文件 / 原文 / 当前会话），还原说话人轮次 |
 | `gal_story_build` | 剧情树 → LetsGal 工程（新建 / 追加章节） |
 | `gal_project_check` | 校验章节、片段、角色引用的完整性 |
+| `gal_image_backends` | 探测生图后端（ComfyUI 在线状态 / 显存 / checkpoint、已配置的 API） |
+| `gal_gen_image` | 生成图像素材，落进 `assets/` 并登记进清单 |
+
+## 生图：接本地 ComfyUI 或生图 API
+
+素材可以是别人画的，也可以是现场生成的。
+
+```bash
+# 先看后端在不在
+gal_image_backends(projectDir="…/雨夜站台")
+
+# 出一张立绘
+gal_gen_image(
+  projectDir="…/雨夜站台",
+  prompt="1girl, long silver hair, white blouse, rainy train platform, cinematic lighting",
+  kind="character",
+  template="sdxl",
+)
+```
+
+生成完直接写进 `assets/characters/`，登记进 `assets/.manifest.json`（键是文件 MD5），Studio 里立刻可选。
+
+**两个模板**（都来自 `E:\绘图\_workflows` 里验证过的 API 格式工作流）：
+
+| template | 模型 | 默认尺寸 | 步数 |
+|---|---|---|---|
+| `sdxl` | Illustrious-XL-v1.1 | 832×1216 | 28 |
+| `zimage` | Z-Image-Turbo Q4_K_M (GGUF) | 1024×1024 | 8 |
+
+**两个后端**：
+
+- **ComfyUI** — 默认 `http://127.0.0.1:8188`（`comfyUrl` 或 `COMFYUI_URL` 覆盖）。启动用 `E:\绘图\启动ComfyUI.bat`。
+- **生图 API** — OpenAI 兼容 `POST /v1/images/generations`。配 `GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`，或逐次传 `apiBaseUrl` / `apiKey` / `apiModel`。
+
+`backend: "auto"`（默认）会先探 ComfyUI，在线就用它，否则落到 API。
+
+## 素材清单格式
+
+`assets/.manifest.json` 的形状从 Studio 1.11.0 的校验代码还原，两条硬规则：
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "<文件内容 MD5，32 位 hex>": { "path": "characters/林昭.png", "size": 607332, "updatedAt": 1795878803816 }
+  }
+}
+```
+
+1. **键必须是文件内容的 MD5** — Studio 会重算校验，对不上就当资源不存在。
+2. **`path` 首段必须在白名单**：`backgrounds` `characters` `dynamic` `ui` `particles` `transitions` `bgm` `se` `voice` `fonts` `video`（复数）。`background` 和 `cg` 都进 `backgrounds`。
+
 
 `gal_chat_parse` 支持微信、QQ 导出文本、带时间戳的日志、`昵称：内容` 纯文本、JSON 数组，以及 `source: "session"` 直接读当前会话。
 
@@ -107,9 +159,11 @@ node bin/gal-story.mjs demo ./演示 --preview
 ## 测试
 
 ```bash
-node test/smoke.mjs                                         # 52 条断言
+node test/smoke.mjs                                         # 62 条断言
 node test/format-audit.mjs <Studio保存过的工程> <生成的工程>   # 字段级对照
 node test/regen-demo.mjs <目标目录>                           # 重新生成演示工程
+node test/imagegen.mjs probe                                # 探测 ComfyUI
+node test/imagegen.mjs gen <工程目录> "<prompt>" --kind character --template sdxl
 ```
 
 ## 许可
