@@ -11,12 +11,15 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加这个索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.2.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@main/market/index.json
 ```
 
 然后在列表里装 **Galgame 剧情桥**。
 
-> 索引有两个地址，按需要选：`@v0.2.0` 是版本化引用，立刻生效、内容固定；`@main` 自动跟随最新提交，但 jsDelivr 对分支有约 12 小时缓存，更新不会即时可见。
+> 索引地址的三种写法，按需要挑：
+> - `@main` — 长期跟随最新，但 jsDelivr 对分支有约 12 小时缓存，新发布不会即时可见。
+> - `@v0.2.1` — 版本固定，内容不可变；新 tag 在 jsDelivr 上需要一段时间才索引完成（可能有 404）。
+> - `@32e7b05` — commit 直链，**立即可用**且永久有效，适合刚发布就想拿到最新版。
 
 ### 直接装
 
