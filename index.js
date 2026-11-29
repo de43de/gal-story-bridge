@@ -10,8 +10,8 @@
  *   gal_project_check 校验工程结构与 fragment / character 引用完整性
  */
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { z } from 'zod'
 import { parseChatLog, toScriptText } from './lib/chatlog.js'
 import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
@@ -41,39 +41,21 @@ export const name = 'gal-story-bridge'
 export const inject = ['tools']
 
 /**
- * Config 需要 @deepseek-ai/schemastery。本插件是 link 到工作区的，按真实路径解析
- * 找不到 profile 的 node_modules，所以显式从 profile 目录 require。
+ * 配置项。用 zod 定义 —— 和 @deepseek-ai/dsh-context 等第三方 Host 插件一致。
+ *
+ * 注意：本插件若以 link 方式安装，`import 'zod'` 会从插件自己的 node_modules 解析，
+ * 所以 package.json 里必须声明这份依赖（仓库不含 node_modules）。
  */
-function loadSchemastery() {
-  const seeds = []
-  if (process.env.DSH_PROFILE_DIR) seeds.push(join(process.env.DSH_PROFILE_DIR, 'package.json'))
-  if (process.env.DSH_HOME) seeds.push(join(process.env.DSH_HOME, 'package.json'))
-  seeds.push(join(process.cwd(), 'package.json'))
-  for (const seed of seeds) {
-    try {
-      return createRequire(seed)('@deepseek-ai/schemastery')
-    } catch {
-      /* 换下一个种子 */
-    }
-  }
-  return null
-}
-
-const z = loadSchemastery()
-
-/** 设置面板里的配置项 */
-export const Config = z
-  ? z.object({
-    comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址'),
-    comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板'),
-    comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认'),
-    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1'),
-    imageApiKey: z.string().default('').description('生图 API 密钥'),
-    imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名'),
-    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端'),
-    timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）'),
-  })
-  : undefined
+export const Config = z.object({
+  comfyUrl: z.string().default('http://127.0.0.1:8188').describe('本地 ComfyUI 地址'),
+  comfyTemplate: z.enum(['sdxl', 'zimage']).default('sdxl').describe('ComfyUI 工作流模板'),
+  comfyCheckpoint: z.string().default('').describe('checkpoint 文件名，留空则用模板默认'),
+  imageApiBaseUrl: z.string().default('').describe('生图 API 基址，如 https://api.openai.com/v1'),
+  imageApiKey: z.string().default('').describe('生图 API 密钥'),
+  imageApiModel: z.string().default('gpt-image-1').describe('生图 API 模型名'),
+  preferBackend: z.enum(['auto', 'comfyui', 'api']).default('auto').describe('默认后端'),
+  timeoutMs: z.number().int().positive().default(300000).describe('单张出图超时（毫秒）'),
+})
 
 const DEFAULT_CONFIG = {
   comfyUrl: 'http://127.0.0.1:8188',
@@ -852,6 +834,10 @@ export function apply(ctx, rawConfig = {}) {
       const mine = rows.filter((row) => /gal-story-bridge/u.test(row.ns))
       const payload = {
         ok: true,
+        config: {
+          defined: Boolean(Config),
+          fields: Config && Config.shape ? Object.keys(Config.shape) : [],
+        },
         total: rows.length,
         allNamespaces: rows.map((row) => row.ns),
         mine,

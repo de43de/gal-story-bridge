@@ -17,35 +17,22 @@ console.log('DSH_PROFILE_DIR =', process.env.DSH_PROFILE_DIR)
 console.log('\n[1] Config 导出')
 check('有 Config', mod.Config !== undefined && mod.Config !== null, String(typeof mod.Config))
 
-console.log('\n[2] 配置结构（schemastery 的 refs 图）')
-let raw = null
-try {
-  raw = mod.Config.toJSON()
-} catch (error) {
-  console.log('  toJSON 失败:', error.message)
-}
-check('能导出结构', Boolean(raw) && typeof raw === 'object')
-if (raw) {
-  const root = raw.refs?.[raw.uid]
-  const dict = root?.dict ?? {}
-  const names = Object.keys(dict)
+console.log('\n[2] 配置结构（zod shape）')
+const shape = mod.Config && mod.Config.shape ? mod.Config.shape : null
+check('Config 是 zod object', Boolean(shape), String(typeof mod.Config))
+if (shape) {
+  const names = Object.keys(shape)
   console.log('  字段:', names.join(', '))
-  check('根是 object', root?.type === 'object', String(root?.type))
-  check('含 comfyUrl', names.includes('comfyUrl'))
-  check('含 comfyTemplate', names.includes('comfyTemplate'))
-  check('含 imageApiBaseUrl', names.includes('imageApiBaseUrl'))
-  check('含 imageApiKey', names.includes('imageApiKey'))
-  check('含 imageApiModel', names.includes('imageApiModel'))
-  check('含 preferBackend', names.includes('preferBackend'))
-  const comfy = raw.refs?.[dict.comfyUrl]
-  check('comfyUrl 默认值', comfy?.meta?.default === 'http://127.0.0.1:8188', JSON.stringify(comfy?.meta?.default))
-  check('comfyUrl 带说明', typeof comfy?.meta?.description === 'string', String(comfy?.meta?.description))
-  const prefer = raw.refs?.[dict.preferBackend]
-  check('preferBackend 是 union', prefer?.type === 'union' && Array.isArray(prefer.list), JSON.stringify(prefer?.type))
-  const apiBase = raw.refs?.[dict.imageApiBaseUrl]
-  check('imageApiBaseUrl 带说明', typeof apiBase?.meta?.description === 'string', String(apiBase?.meta?.description))
-  const timeout = raw.refs?.[dict.timeoutMs]
-  check('timeoutMs 默认 300000', timeout?.meta?.default === 300000, JSON.stringify(timeout?.meta?.default))
+  check('八个字段齐全', names.length === 8, String(names.length))
+  for (const key of ['comfyUrl', 'comfyTemplate', 'comfyCheckpoint', 'imageApiBaseUrl', 'imageApiKey', 'imageApiModel', 'preferBackend', 'timeoutMs']) {
+    check(`含 ${key}`, names.includes(key))
+  }
+  const defaults = mod.Config.parse({})
+  check('comfyUrl 默认值', defaults.comfyUrl === 'http://127.0.0.1:8188', String(defaults.comfyUrl))
+  check('comfyTemplate 默认 sdxl', defaults.comfyTemplate === 'sdxl', String(defaults.comfyTemplate))
+  check('preferBackend 默认 auto', defaults.preferBackend === 'auto', String(defaults.preferBackend))
+  check('timeoutMs 默认 300000', defaults.timeoutMs === 300000, String(defaults.timeoutMs))
+  check('枚举拒绝非法值', mod.Config.safeParse({ comfyTemplate: 'nope' }).success === false, '')
 }
 
 console.log('\n[3] apply 可调用（mock ctx）')
