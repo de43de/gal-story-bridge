@@ -13,11 +13,11 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.6.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.7.0/market/index.json
 ```
 
 > 三种写法，按需要挑：
-> - `@v0.6.0` — 版本固定，内容不可变（推荐）
+> - `@v0.7.0` — 版本固定，内容不可变（推荐）
 > - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 > - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
 
@@ -28,6 +28,23 @@ dsh plugin add /path/to/gal-story-bridge
 ```
 
 或在 DSH 里 **Plugins → Add plugin** 指向这个目录。装完要重启 DSH，Host 侧才加载新模块。
+
+## 设置页
+
+装好后 **设置 → Gal 创作** 是独立的一页（和「桌宠配置」「大肥鱼饲养手册」并列），不用再翻到插件详情里找：
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| ComfyUI 地址 | `http://127.0.0.1:8188` | 本地绘图台 |
+| 工作流模板 | `sdxl` | Illustrious-XL 或 Z-Image-Turbo |
+| Checkpoint 文件名 | 空 | 留空用模板默认 |
+| 生图 API 基址 | 空 | 如 `https://api.openai.com/v1` |
+| 生图 API 密钥 | 空 | 留空则不修改；存进 profile 配置层 |
+| 生图 API 模型 | `gpt-image-1` | |
+| 默认后端 | `auto` | 自动 / 本地 ComfyUI / 生图 API |
+| 单张出图超时 | `300000` | 毫秒 |
+
+页面走 DSH 的 settings Remote（`describe` 读、`update` 写），和插件详情页里的表单是同一份配置，改哪边都生效。设置优先于环境变量。
 
 ## 八个工具
 

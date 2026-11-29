@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.6.0/market/index.json`
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.7.0/market/index.json`
 - **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
 
 装完要重启 DSH，Host 侧才会加载新模块。
@@ -126,6 +126,16 @@
 环境变量：`GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）、`COMFYUI_URL`。
 
 `imageApiKey` 会以明文存进 profile 的 patch 层，和 DSH 里其它插件的密钥一个待遇——介意的话就用环境变量，别写进设置。
+
+## 设置页
+
+装好后 **设置 → Gal 创作** 是一页独立的设置界面，和「桌宠配置」「大肥鱼饲养手册」并列。
+
+八项配置：ComfyUI 地址、工作流模板、checkpoint 文件名、生图 API 基址 / 密钥 / 模型、默认后端、单张超时。
+
+实现上走 DSH 的 settings Remote：`describe()` 读出当前 profile entry 的 schema 与脱敏值，`update()` 合并写回。所以它和插件详情页里的表单是同一份配置——改哪边都生效，不需要两份状态。
+
+页面本身是插件自带的 client 模块（`client.js`），注册到 `settings.section`。它只声明依赖 `slots`；`remote.settings` 不可用时页面会降级成一行错误提示，而不是让整个设置面板崩掉。
 
 ## 章节草稿：聊够了直接成章
 
