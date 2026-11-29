@@ -139,6 +139,17 @@ function clip(value, limit) {
 export function apply(ctx, rawConfig = {}) {
   const settings = resolveConfig(rawConfig)
 
+  // 让本实例的 Config 进入 DSH 的 settings 系统，client 端 settings.describe() 才看得到它，
+  // 「设置 → Gal 创作」那一页才有数据可渲染。
+  const settingsService = typeof ctx.get === 'function' ? ctx.get('settings') : undefined
+  if (settingsService && typeof settingsService.configure === 'function') {
+    try {
+      ctx.effect(() => settingsService.configure({ auto: true }), 'gal-story-bridge: settings page policy')
+    } catch {
+      /* 已经在别处注册过 page policy 时忽略 */
+    }
+  }
+
   ctx.tools.register({
     name: 'gal_chat_parse',
     description:
