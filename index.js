@@ -10,8 +10,8 @@
  *   gal_project_check 校验工程结构与 fragment / character 引用完整性
  */
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { z } from 'zod'
 import { parseChatLog, toScriptText } from './lib/chatlog.js'
 import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
@@ -38,24 +38,43 @@ import {
 } from './lib/imagegen.js'
 
 export const name = 'gal-story-bridge'
-export const inject = ['tools']
+/** tools 是硬依赖；settings 只用来注册设置页策略，缺席时插件照常工作 */
+export const inject = { required: ['tools'], optional: ['settings'] }
 
 /**
- * 配置项。用 zod 定义 —— 和 @deepseek-ai/dsh-context 等第三方 Host 插件一致。
- *
- * 注意：本插件若以 link 方式安装，`import 'zod'` 会从插件自己的 node_modules 解析，
- * 所以 package.json 里必须声明这份依赖（仓库不含 node_modules）。
+ * Config 用 @deepseek-ai/schemastery（DSH 的 Config 投影认这个格式；zod 会被判 unsupported）。
+ * 本插件是 link 到工作区的，按真实路径找不到 profile 的 node_modules，所以显式从 profile 目录 require。
  */
-export const Config = z.object({
-  comfyUrl: z.string().default('http://127.0.0.1:8188').describe('本地 ComfyUI 地址'),
-  comfyTemplate: z.enum(['sdxl', 'zimage']).default('sdxl').describe('ComfyUI 工作流模板'),
-  comfyCheckpoint: z.string().default('').describe('checkpoint 文件名，留空则用模板默认'),
-  imageApiBaseUrl: z.string().default('').describe('生图 API 基址，如 https://api.openai.com/v1'),
-  imageApiKey: z.string().default('').describe('生图 API 密钥'),
-  imageApiModel: z.string().default('gpt-image-1').describe('生图 API 模型名'),
-  preferBackend: z.enum(['auto', 'comfyui', 'api']).default('auto').describe('默认后端'),
-  timeoutMs: z.number().int().positive().default(300000).describe('单张出图超时（毫秒）'),
-})
+function loadSchemastery() {
+  const seeds = []
+  if (process.env.DSH_PROFILE_DIR) seeds.push(join(process.env.DSH_PROFILE_DIR, 'package.json'))
+  if (process.env.DSH_HOME) seeds.push(join(process.env.DSH_HOME, 'package.json'))
+  seeds.push(join(process.cwd(), 'package.json'))
+  for (const seed of seeds) {
+    try {
+      return createRequire(seed)('@deepseek-ai/schemastery')
+    } catch {
+      /* 换下一个种子 */
+    }
+  }
+  return null
+}
+
+const z = loadSchemastery()
+
+/** 设置面板里的配置项 */
+export const Config = z
+  ? z.object({
+    comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址'),
+    comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板'),
+    comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认'),
+    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1'),
+    imageApiKey: z.string().default('').description('生图 API 密钥'),
+    imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名'),
+    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端'),
+    timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）'),
+  })
+  : undefined
 
 const DEFAULT_CONFIG = {
   comfyUrl: 'http://127.0.0.1:8188',
@@ -123,13 +142,16 @@ export function apply(ctx, rawConfig = {}) {
 
   // 让本实例的 Config 进入 DSH 的 settings 系统，client 端 settings.describe() 才看得到它，
   // 「设置 → Gal 创作」那一页才有数据可渲染。
-  const settingsService = typeof ctx.get === 'function' ? ctx.get('settings') : undefined
+  const settingsService = ctx.settings
   if (settingsService && typeof settingsService.configure === 'function') {
     try {
-      ctx.effect(() => settingsService.configure({ auto: true }), 'gal-story-bridge: settings page policy')
-    } catch {
-      /* 已经在别处注册过 page policy 时忽略 */
+      const dispose = settingsService.configure({ auto: true })
+      ctx.effect(() => dispose, 'gal-story-bridge: settings page policy')
+    } catch (error) {
+      console.warn('[gal-story-bridge] settings.configure 失败：', error?.message ?? error)
     }
+  } else {
+    console.warn('[gal-story-bridge] settings 服务不可见，设置页不会出现在设置面板里')
   }
 
   ctx.tools.register({
@@ -814,9 +836,9 @@ export function apply(ctx, rawConfig = {}) {
       render: (_args, value) => text(value),
     },
     async execute(args) {
-      const service = typeof ctx.get === 'function' ? ctx.get('settings') : undefined
+      const service = ctx.settings
       if (!service) {
-        return JSON.stringify({ ok: false, reason: 'settings 服务在当前上下文不可见' }, null, 2)
+        return JSON.stringify({ ok: false, reason: 'settings 服务未注入（inject.optional 未生效）' }, null, 2)
       }
       let descriptors = []
       try {

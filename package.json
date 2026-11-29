@@ -44,9 +44,6 @@
     "README.md",
     "icon.svg"
   ],
-  "dependencies": {
-    "zod": "4.6.7"
-  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
