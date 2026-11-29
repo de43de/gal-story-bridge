@@ -13,11 +13,11 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.7.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.8.0/market/index.json
 ```
 
 > 三种写法，按需要挑：
-> - `@v0.7.0` — 版本固定，内容不可变（推荐）
+> - `@v0.8.0` — 版本固定，内容不可变（推荐）
 > - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 > - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
 
@@ -28,6 +28,26 @@ dsh plugin add /path/to/gal-story-bridge
 ```
 
 或在 DSH 里 **Plugins → Add plugin** 指向这个目录。装完要重启 DSH，Host 侧才加载新模块。
+
+### 装前自检（别跳过）
+
+声明了 `dsh.client` 却没在 `exports` 里给 `./client`，后果**不是**这个插件不工作，而是 **DSH 整体启动失败**——必需的 client modules 插件激活不了，整机起不来。
+
+装任何插件前先跑：
+
+```powershell
+node tools/check-plugin-manifest.mjs <插件目录>
+```
+
+看到 `verdict: 清单通过` 再装；出现 `CLIENT_EXPORT_MISSING` 一律先修。
+
+三条硬规则：
+
+```
+声明 dsh.client  ⇒  exports 必须含 "./client"，且文件真实存在
+声明 dsh.bundle  ⇒  dsh.bundle.patch 指向的 cordis.patch.yml 必须存在
+有 exports["."] 或 main，能被解析到真实入口文件
+```
 
 ## 设置页
 
@@ -305,6 +325,30 @@ node bin/gal-story.mjs demo ./演示 --preview
 
 1. **键必须是文件内容的 MD5** — Studio 会重算校验，对不上就当资源不存在。
 2. **`path` 首段必须在白名单**：`backgrounds` `characters` `dynamic` `ui` `particles` `transitions` `bgm` `se` `voice` `fonts` `video`（复数）。`background` 和 `cg` 都进 `backgrounds`。
+
+## 分镜
+
+一个 **fragment 就是一个镜头**——连续时空单元。不做独立的镜头数据结构，它只是阅读视角，落盘仍然是 `chapters/*.json`。
+
+```bash
+gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
+```
+
+```
+镜头 1 · 雨夜站台　出场：林昭、我
+  末班车还有十分钟。
+  林昭：你来了。
+  我：我来了。
+  ◆ 怎么回应（2 个）
+
+镜头 2 · 站台　出场：林昭
+  林昭：那就再站二十分钟。
+  — 本章结束 —
+
+共 2 个镜头
+```
+
+镜头号、场景名（取自 `scene` block）、出场角色（`dialogue` 去重）都是自动提取的。超过十个镜头通常说明这章该拆。
 
 ## 设计取舍
 

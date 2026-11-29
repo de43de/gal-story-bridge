@@ -421,6 +421,32 @@ check('十轮素材就 ready', fat.ready === true, JSON.stringify(fat.reasons))
 check('ready 时无提示原因', fat.reasons.length === 0, JSON.stringify(fat.reasons))
 await rm(draftRoot, { recursive: true, force: true })
 
+console.log('\n[16] 分镜视图')
+const { renderStoryboard } = await import('../lib/preview.js')
+const sbText = (s) => [{ type: 'text', text: s, styles: {} }]
+const sbFrags = [
+  { name: 'main', blocks: [
+    { type: 'scene', props: { sceneName: '雨夜站台' } },
+    { type: 'narration', props: {}, content: sbText('末班车还有十分钟。') },
+    { type: 'dialogue', props: { characterName: '林昭' }, content: sbText('你来了。') },
+    { type: 'dialogue', props: { characterName: '我' }, content: sbText('我来了。') },
+    { type: 'branch', props: { title: '怎么回应', choices: JSON.stringify([{ mode: 'jump', text: '留下' }, { mode: 'jump', text: '离开' }]) } },
+  ] },
+  { name: '分支A_留下', blocks: [
+    { type: 'scene', props: { sceneName: '站台' } },
+    { type: 'dialogue', props: { characterName: '林昭' }, content: sbText('那就再站二十分钟。') },
+    { type: 'endChapter', props: {} },
+  ] },
+  { name: '空片段', blocks: [] },
+]
+const sb = renderStoryboard(sbFrags)
+check('镜头数正确（空片段跳过）', sb.includes('共 2 个镜头'), sb.split('\n').slice(-1)[0])
+check('镜头标题带场景名', sb.includes('镜头 1 · 雨夜站台'), sb.split('\n')[0])
+check('出场角色去重并合并', sb.includes('出场：林昭、我'), sb.split('\n')[0])
+check('分支显示选项数', sb.includes('◆ 怎么回应（2 个）'), '')
+check('开头 scene 不重复输出转场行', !sb.includes('场景转场：雨夜站台'), '')
+check('没有镜头时给明确文案', renderStoryboard([{ name: 'x', blocks: [] }]) === '（没有可渲染的镜头）', '')
+
 await rm(dir, { recursive: true, force: true })
 
 async function addChapterSafe(projectDir, fragments, characters) {

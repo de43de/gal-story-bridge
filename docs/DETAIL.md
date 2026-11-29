@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.7.0/market/index.json`
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.8.0/market/index.json`
 - **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
 
 装完要重启 DSH，Host 侧才会加载新模块。

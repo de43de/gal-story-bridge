@@ -16,7 +16,7 @@ import { parseChatLog, toScriptText } from './lib/chatlog.js'
 import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
 import { createProject, addChapter, validateProject, describeProject, readCharacters } from './lib/project.js'
-import { renderPreview } from './lib/preview.js'
+import { renderPreview, renderStoryboard } from './lib/preview.js'
 import { ASSET_DIRS, KIND_DIR, saveAsset, listAssets } from './lib/manifest.js'
 import {
   readDraft,
@@ -276,6 +276,10 @@ export function apply(ctx, rawConfig = {}) {
           type: 'boolean',
           description: '返回生成的剧本摘要（前 40 行），不打开 Studio 也能核对内容。默认 false。',
         },
+        storyboard: {
+          type: 'boolean',
+          description: '返回分镜视图：一个 fragment 视为一个镜头，标注场景与出场角色。与 preview 二选一，同时给时 storyboard 优先。',
+        },
         overwrite: { type: 'boolean', description: 'mode:"new" 且目录已有工程时是否覆盖。默认 false。' },
       },
       required: ['projectDir', 'chapterName'],
@@ -325,7 +329,11 @@ export function apply(ctx, rawConfig = {}) {
         return '剧情树编译后没有任何 block，请检查 nodes 是否为空或 start 是否指向了不存在的节点。'
       }
 
-      const extra = args.preview === true ? { preview: renderPreview(compiled.fragments) } : {}
+      const extra = args.storyboard === true
+        ? { storyboard: renderStoryboard(compiled.fragments) }
+        : args.preview === true
+          ? { preview: renderPreview(compiled.fragments) }
+          : {}
 
       try {
         if (mode === 'addChapter') {
@@ -701,6 +709,7 @@ export function apply(ctx, rawConfig = {}) {
         overwrite: { type: 'boolean', description: 'mode:"new" 且目录已有工程时是否覆盖。' },
         consumeDraft: { type: 'boolean', description: '成章成功后删除草稿，默认 false（便于重跑）。' },
         preview: { type: 'boolean', description: '返回剧本摘要，默认 true。' },
+        storyboard: { type: 'boolean', description: '返回分镜视图（镜头号 / 场景 / 出场角色），默认 false。与 preview 同时给时 storyboard 优先。' },
       },
       required: ['projectDir', 'chapterName'],
       additionalProperties: false,
@@ -800,7 +809,8 @@ export function apply(ctx, rawConfig = {}) {
         checklist: { ok: report.ok, issues: report.issues },
         draftConsumed: consumed,
         warnings: compiled.warnings.length > 0 ? compiled.warnings : undefined,
-        preview: args.preview === false ? undefined : renderPreview(compiled.fragments),
+        storyboard: args.storyboard === true ? renderStoryboard(compiled.fragments) : undefined,
+        preview: args.storyboard === true || args.preview === false ? undefined : renderPreview(compiled.fragments),
         next: '在 LetsGal Studio 里用「打开工程」指向该目录。',
       }, 6000)
     },
