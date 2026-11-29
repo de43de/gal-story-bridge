@@ -66,6 +66,7 @@ try {
 console.log('\n[4] slot 注册')
 const registrations = []
 const mockCtx = {
+  get: () => undefined,
   slots: {
     inject: (name, callback) => {
       registrations.push({ phase: 'inject', name })
@@ -114,6 +115,11 @@ try {
 } catch (error) {
   check('组件直接调用不抛错', false, error.message)
 }
+
+console.log('\n[7] 静态守卫')
+check('不再直接访问 ctx.remote（会触发 inject 严格校验）', !/ctx\.remote/u.test(code))
+check('改为 ctx.get 软取 remote', /ctx\.get\('remote'\)/u.test(code))
+check('get 调用包在 try 里', /try\s*\{[^}]*ctx\.get\('remote'\)/u.test(code) || code.includes('function settingsRemote()'))
 
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)
 process.exit(failed === 0 ? 0 : 1)

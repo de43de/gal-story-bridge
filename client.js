@@ -47,9 +47,19 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      // 只声明 slots：remote 由 connection 插件提供，若不可用则页面降级为错误提示而不是整块不加载
+      // 只声明 slots。remote 用 ctx.get 软取：既不用 inject 触发严格校验，
+      // 又能在它缺席时降级成错误提示，而不是让整个 client 插件不激活。
       inject: ['slots'],
       apply(ctx) {
+        function settingsRemote() {
+          try {
+            const service = typeof ctx.get === 'function' ? ctx.get('remote') : undefined
+            const settings = service && service.settings
+            return settings && typeof settings === 'object' ? settings : undefined
+          } catch {
+            return undefined
+          }
+        }
         // 组件必须定义在 apply 内部：只有这里才拿得到 client context
         function useSettings() {
           const [state, setState] = React.useState({ status: 'loading', ns: null, value: null, revision: null, error: null })
@@ -57,7 +67,7 @@ window.__ModuleLoader__.load({
           const reload = React.useCallback(async () => {
             setState((current) => ({ ...current, status: 'loading', error: null }))
             try {
-              const remote = ctx.remote && ctx.remote.settings
+              const remote = settingsRemote()
               if (!remote || typeof remote.describe !== 'function') {
                 setState({ status: 'error', ns: null, value: null, revision: null, error: 'remote.settings 不可用' })
                 return
@@ -107,7 +117,7 @@ window.__ModuleLoader__.load({
             setSaving(true)
             setStatus(null)
             try {
-              const remote = ctx.remote && ctx.remote.settings
+              const remote = settingsRemote()
               if (!remote || typeof remote.update !== 'function') throw new Error('remote.settings 不可用')
               const patch = {}
               for (const field of FIELDS) {
