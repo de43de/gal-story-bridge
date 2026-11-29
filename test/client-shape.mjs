@@ -104,5 +104,16 @@ try {
   check('组件能作为元素创建', false, error.message)
 }
 
+console.log('\n[6] 组件函数可执行（抓渲染期错误）')
+try {
+  const tree = registered.component({ close: () => {} })
+  check('组件直接调用不抛错', tree !== null && typeof tree === 'object')
+  const text = JSON.stringify(tree, (key, value) => (typeof value === 'function' ? '[fn]' : value))
+  check('首屏是加载态文案', text.includes('读取配置中'), text.slice(0, 120))
+  check('渲染了 style 节点', text.includes('style'))
+} catch (error) {
+  check('组件直接调用不抛错', false, error.message)
+}
+
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)
 process.exit(failed === 0 ? 0 : 1)

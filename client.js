@@ -41,159 +41,153 @@ window.__ModuleLoader__.load({
 .gsb-status.ok { color: var(--dsw-alias-state-success-primary); }
 `
 
-    function useSettings() {
-      const [state, setState] = React.useState({ status: 'loading', ns: null, value: null, revision: null, error: null })
-      const reload = React.useCallback(async () => {
-        setState((s) => ({ ...s, status: 'loading', error: null }))
-        try {
-          const result = await ctx.remote.settings.describe()
-          const payload = result && result.value ? result.value : result
-          const list = Array.isArray(payload && payload.namespaces) ? payload.namespaces : []
-          const hit = list.find((entry) => NS_MATCH.test(String(entry && entry.ns)))
-          if (!hit) {
-            setState({ status: 'missing', ns: null, value: null, revision: null, error: null })
-            return
-          }
-          setState({
-            status: 'ready',
-            ns: hit.ns,
-            value: hit.value && typeof hit.value === 'object' ? hit.value : {},
-            revision: typeof hit.revision === 'number' ? hit.revision : undefined,
-            error: null,
-          })
-        } catch (error) {
-          setState({ status: 'error', ns: null, value: null, revision: null, error: String((error && error.message) || error) })
-        }
-      }, [])
-      return { state, reload }
-    }
-
-    function Page() {
-      const { state, reload } = useSettings()
-      const [draft, setDraft] = React.useState({})
-      const [saving, setSaving] = React.useState(false)
-      const [status, setStatus] = React.useState(null)
-
-      React.useEffect(() => { void reload() }, [reload])
-      React.useEffect(() => {
-        if (state.status === 'ready') {
-          const next = {}
-          for (const field of FIELDS) {
-            const raw = state.value ? state.value[field.key] : undefined
-            if (field.type === 'secret') continue
-            if (raw === undefined || raw === null) continue
-            next[field.key] = String(raw)
-          }
-          setDraft(next)
-        }
-      }, [state.status, state.ns])
-
-      const save = async () => {
-        setSaving(true)
-        setStatus(null)
-        try {
-          const patch = {}
-          for (const field of FIELDS) {
-            const raw = draft[field.key]
-            if (raw === undefined || raw === null) continue
-            const text = String(raw)
-            const before = state.value ? state.value[field.key] : undefined
-            if (field.type !== 'secret' && before !== undefined && String(before) === text) continue
-            if (field.type === 'number') {
-              const num = Number(text)
-              if (!Number.isFinite(num)) throw new Error(`${field.label} 不是合法数字`)
-              patch[field.key] = num
-              continue
-            }
-            if (field.type === 'secret' && text === '') continue
-            patch[field.key] = text
-          }
-          if (Object.keys(patch).length === 0) {
-            setStatus({ kind: 'ok', text: '没有改动' })
-            return
-          }
-          const result = await ctx.remote.settings.update(state.ns, patch, state.revision)
-          const view = result && result.value ? result.value : result
-          setStatus({ kind: 'ok', text: `已保存 ${Object.keys(patch).length} 项` })
-          if (view && typeof view === 'object') {
-            setDraft((current) => {
-              const next = { ...current }
-              for (const key of Object.keys(patch)) if (typeof patch[key] === 'string') next[key] = patch[key]
-              return next
-            })
-          }
-          await reload()
-        } catch (error) {
-          setStatus({ kind: 'error', text: `保存失败：${String((error && error.message) || error)}` })
-        } finally {
-          setSaving(false)
-        }
-      }
-
-      const reset = () => { void reload(); setStatus(null) }
-
-      const body = []
-      if (state.status === 'loading') {
-        body.push(h('p', { className: 'gsb-lede', key: 'loading' }, '读取配置中…'))
-      } else if (state.status === 'missing') {
-        body.push(h('p', { className: 'gsb-lede', key: 'missing' },
-          '没有找到 Galgame 剧情桥的配置项。确认插件已启用，然后重新打开这个页面。'))
-        body.push(h('div', { className: 'gsb-actions', key: 'missing-actions' },
-          h('button', { className: 'gsb-button ghost', onClick: reset }, '重试')))
-      } else if (state.status === 'error') {
-        body.push(h('p', { className: 'gsb-status error', key: 'err' }, `读取失败：${state.error}`))
-        body.push(h('div', { className: 'gsb-actions', key: 'err-actions' },
-          h('button', { className: 'gsb-button ghost', onClick: reset }, '重试')))
-      } else {
-        body.push(h('p', { className: 'gsb-lede', key: 'lede' },
-          '生图后端与默认参数。改动写进当前 profile 的插件配置；设置优先于环境变量。'))
-        for (const field of FIELDS) {
-          const current = draft[field.key] === undefined ? '' : draft[field.key]
-          let control
-          if (field.type === 'select') {
-            control = h('select', {
-              className: 'gsb-input',
-              value: current,
-              onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
-            }, field.options.map(([value, label]) => h('option', { key: value, value }, label)))
-          } else if (field.type === 'secret') {
-            const set = Array.isArray(state.value && state.value.__secrets)
-              ? false
-              : Boolean(state.value && state.value.imageApiKey)
-            control = h('input', {
-              className: 'gsb-input',
-              type: 'password',
-              placeholder: set === false ? '未设置' : field.placeholder,
-              value: current,
-              onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
-            })
-          } else {
-            control = h('input', {
-              className: 'gsb-input',
-              type: field.type === 'number' ? 'number' : 'text',
-              placeholder: field.placeholder,
-              value: current,
-              onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
-            })
-          }
-          body.push(h('div', { className: 'gsb-row', key: field.key },
-            h('label', { className: 'gsb-label' }, field.label),
-            control))
-        }
-        body.push(h('div', { className: 'gsb-actions', key: 'actions' },
-          h('button', { className: 'gsb-button', disabled: saving, onClick: save }, saving ? '保存中…' : '保存'),
-          h('button', { className: 'gsb-button ghost', disabled: saving, onClick: reset }, '重新读取'),
-          status ? h('span', { className: `gsb-status ${status.kind}` }, status.text) : null))
-        body.push(h('p', { className: 'gsb-hint', key: 'ns' }, `配置项：${state.ns}`))
-      }
-
-      return h('div', { className: 'gsb-page' }, h('style', null, CSS), body)
+    /** describe() 的 Remote 结果可能包一层 { value }，两种都吃 */
+    function unwrap(result) {
+      return result && typeof result === 'object' && 'value' in result ? result.value : result
     }
 
     return {
       // 只声明 slots：remote 由 connection 插件提供，若不可用则页面降级为错误提示而不是整块不加载
       inject: ['slots'],
       apply(ctx) {
+        // 组件必须定义在 apply 内部：只有这里才拿得到 client context
+        function useSettings() {
+          const [state, setState] = React.useState({ status: 'loading', ns: null, value: null, revision: null, error: null })
+
+          const reload = React.useCallback(async () => {
+            setState((current) => ({ ...current, status: 'loading', error: null }))
+            try {
+              const remote = ctx.remote && ctx.remote.settings
+              if (!remote || typeof remote.describe !== 'function') {
+                setState({ status: 'error', ns: null, value: null, revision: null, error: 'remote.settings 不可用' })
+                return
+              }
+              const payload = unwrap(await remote.describe())
+              const list = Array.isArray(payload && payload.namespaces) ? payload.namespaces : []
+              const hit = list.find((entry) => NS_MATCH.test(String(entry && entry.ns)))
+              if (!hit) {
+                setState({ status: 'missing', ns: null, value: null, revision: null, error: null })
+                return
+              }
+              setState({
+                status: 'ready',
+                ns: hit.ns,
+                value: hit.value && typeof hit.value === 'object' ? hit.value : {},
+                revision: typeof hit.revision === 'number' ? hit.revision : undefined,
+                error: null,
+              })
+            } catch (error) {
+              setState({ status: 'error', ns: null, value: null, revision: null, error: String((error && error.message) || error) })
+            }
+          }, [])
+
+          return { state, reload }
+        }
+
+        function Page() {
+          const { state, reload } = useSettings()
+          const [draft, setDraft] = React.useState({})
+          const [saving, setSaving] = React.useState(false)
+          const [status, setStatus] = React.useState(null)
+
+          React.useEffect(() => { void reload() }, [reload])
+          React.useEffect(() => {
+            if (state.status !== 'ready') return
+            const next = {}
+            for (const field of FIELDS) {
+              if (field.type === 'secret') continue
+              const raw = state.value[field.key]
+              if (raw === undefined || raw === null) continue
+              next[field.key] = String(raw)
+            }
+            setDraft(next)
+          }, [state.status, state.ns])
+
+          const save = async () => {
+            setSaving(true)
+            setStatus(null)
+            try {
+              const remote = ctx.remote && ctx.remote.settings
+              if (!remote || typeof remote.update !== 'function') throw new Error('remote.settings 不可用')
+              const patch = {}
+              for (const field of FIELDS) {
+                const raw = draft[field.key]
+                if (raw === undefined || raw === null) continue
+                const text = String(raw)
+                const before = state.value[field.key]
+                if (field.type !== 'secret' && before !== undefined && String(before) === text) continue
+                if (field.type === 'number') {
+                  const num = Number(text)
+                  if (!Number.isFinite(num)) throw new Error(`${field.label} 不是合法数字`)
+                  patch[field.key] = num
+                  continue
+                }
+                if (field.type === 'secret' && text === '') continue
+                patch[field.key] = text
+              }
+              if (Object.keys(patch).length === 0) {
+                setStatus({ kind: 'ok', text: '没有改动' })
+                return
+              }
+              unwrap(await remote.update(state.ns, patch, state.revision))
+              setStatus({ kind: 'ok', text: `已保存 ${Object.keys(patch).length} 项` })
+              await reload()
+            } catch (error) {
+              setStatus({ kind: 'error', text: `保存失败：${String((error && error.message) || error)}` })
+            } finally {
+              setSaving(false)
+            }
+          }
+
+          const reset = () => { void reload(); setStatus(null) }
+          const body = []
+
+          if (state.status === 'loading') {
+            body.push(h('p', { className: 'gsb-lede', key: 'loading' }, '读取配置中…'))
+          } else if (state.status === 'missing') {
+            body.push(h('p', { className: 'gsb-lede', key: 'missing' },
+              '没有找到 Galgame 剧情桥的配置项。确认插件已启用，然后点重试。'))
+            body.push(h('div', { className: 'gsb-actions', key: 'ma' },
+              h('button', { className: 'gsb-button ghost', onClick: reset }, '重试')))
+          } else if (state.status === 'error') {
+            body.push(h('p', { className: 'gsb-status error', key: 'err' }, `读取失败：${state.error}`))
+            body.push(h('div', { className: 'gsb-actions', key: 'ea' },
+              h('button', { className: 'gsb-button ghost', onClick: reset }, '重试')))
+          } else {
+            body.push(h('p', { className: 'gsb-lede', key: 'lede' },
+              '生图后端与默认参数。改动写进当前 profile 的插件配置；设置优先于环境变量。'))
+            for (const field of FIELDS) {
+              const current = draft[field.key] === undefined ? '' : draft[field.key]
+              let control
+              if (field.type === 'select') {
+                control = h('select', {
+                  className: 'gsb-input',
+                  value: current,
+                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                }, field.options.map(([value, label]) => h('option', { key: value, value }, label)))
+              } else {
+                control = h('input', {
+                  className: 'gsb-input',
+                  type: field.type === 'number' ? 'number' : (field.type === 'secret' ? 'password' : 'text'),
+                  placeholder: field.placeholder,
+                  value: current,
+                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                })
+              }
+              body.push(h('div', { className: 'gsb-row', key: field.key },
+                h('label', { className: 'gsb-label' }, field.label),
+                control))
+            }
+            body.push(h('div', { className: 'gsb-actions', key: 'actions' },
+              h('button', { className: 'gsb-button', disabled: saving, onClick: save }, saving ? '保存中…' : '保存'),
+              h('button', { className: 'gsb-button ghost', disabled: saving, onClick: reset }, '重新读取'),
+              status ? h('span', { className: `gsb-status ${status.kind}` }, status.text) : null))
+            body.push(h('p', { className: 'gsb-hint', key: 'ns' }, `配置项：${state.ns}`))
+          }
+
+          return h('div', { className: 'gsb-page' }, h('style', null, CSS), body)
+        }
+
         ctx.slots.inject(SECTION, () => ctx.slots.register({
           name: SECTION,
           id: SECTION_ID,
