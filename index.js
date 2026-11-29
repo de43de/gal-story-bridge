@@ -729,9 +729,13 @@ export function apply(ctx, rawConfig = {}) {
         tree = draftToTree(draft)
       }
 
-      const characters = Array.isArray(tree.characters) && tree.characters.length > 0
+      // compileTree 只认 [{ name }]：字符串会被当成没声明，导致角色重复补建
+      const rawCharacters = Array.isArray(tree.characters) && tree.characters.length > 0
         ? tree.characters
-        : (draft.meta.characters ?? []).map((name) => ({ name }))
+        : (draft.meta.characters ?? [])
+      const characters = rawCharacters
+        .map((item) => (typeof item === 'string' ? { name: item.trim() } : item))
+        .filter((item) => item && typeof item.name === 'string' && item.name.trim() !== '')
 
       const mode = args.mode === 'addChapter' ? 'addChapter' : 'new'
       let seed = []

@@ -386,9 +386,13 @@ const stacked = await appendTurns(draftRoot, chName, [
 ], { scene: '站台', characters: ['林昭', '我'] })
 const fromDraft = draftToTree(stacked.draft)
 check('草稿转树：节点数一致', fromDraft.nodes.length === 4, String(fromDraft.nodes.length))
-const draftCompiled = compileTree(fromDraft, {
-  characters: (stacked.draft.meta.characters ?? []).map((name) => ({ name })),
-})
+check('草稿转树：characters 是对象数组（不是裸字符串）',
+  fromDraft.characters.length === 2 && fromDraft.characters.every((c) => c && typeof c.name === 'string'),
+  JSON.stringify(fromDraft.characters))
+const draftCompiled = compileTree(fromDraft, { characters: fromDraft.characters })
+check('按草稿自己的角色表编译，不触发补建警告',
+  !draftCompiled.warnings.some((w) => w.includes('不在 characters 里')),
+  JSON.stringify(draftCompiled.warnings))
 const draftProj = join(tmpdir(), `gal-draft-proj-${Date.now()}`)
 await createProject({
   projectDir: draftProj,
