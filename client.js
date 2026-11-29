@@ -61,21 +61,22 @@ window.__ModuleLoader__.load({
         }
         // 组件必须定义在 apply 内部：只有这里才拿得到 client context
         function useSettings() {
-          const [state, setState] = React.useState({ status: 'loading', ns: null, value: null, revision: null, error: null })
+          const [state, setState] = React.useState({ status: 'loading', ns: null, value: null, revision: null, error: null, known: [] })
 
           const reload = React.useCallback(async () => {
             setState((current) => ({ ...current, status: 'loading', error: null }))
             try {
               const remote = settingsRemote()
               if (!remote || typeof remote.describe !== 'function') {
-                setState({ status: 'error', ns: null, value: null, revision: null, error: 'remote.settings 不可用' })
+                setState({ status: 'error', ns: null, value: null, revision: null, error: 'remote.settings 不可用', known: [] })
                 return
               }
               const payload = unwrap(await remote.describe())
               const list = Array.isArray(payload && payload.namespaces) ? payload.namespaces : []
+              const known = list.map((entry) => (entry && entry.ns) || '?').slice(0, 24)
               const hit = list.find((entry) => NS_MATCH.test(String(entry && entry.ns)))
               if (!hit) {
-                setState({ status: 'missing', ns: null, value: null, revision: null, error: null })
+                setState({ status: 'missing', ns: null, value: null, revision: null, error: null, known })
                 return
               }
               setState({
@@ -84,9 +85,10 @@ window.__ModuleLoader__.load({
                 value: hit.value && typeof hit.value === 'object' ? hit.value : {},
                 revision: typeof hit.revision === 'number' ? hit.revision : undefined,
                 error: null,
+                known,
               })
             } catch (error) {
-              setState({ status: 'error', ns: null, value: null, revision: null, error: String((error && error.message) || error) })
+              setState({ status: 'error', ns: null, value: null, revision: null, error: String((error && error.message) || error), known: [] })
             }
           }, [])
 
@@ -156,6 +158,8 @@ window.__ModuleLoader__.load({
           } else if (state.status === 'missing') {
             body.push(h('p', { className: 'gsb-lede', key: 'missing' },
               '没有找到 Galgame 剧情桥的配置项。确认插件已启用，然后点重试。'))
+            body.push(h('p', { className: 'gsb-hint', key: 'known' },
+              `settings.describe() 当前返回的配置项：${(state.known ?? []).length > 0 ? state.known.join('、') : '(空)'}`))
             body.push(h('div', { className: 'gsb-actions', key: 'ma' },
               h('button', { className: 'gsb-button ghost', onClick: reset }, '重试')))
           } else if (state.status === 'error') {
