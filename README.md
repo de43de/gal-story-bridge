@@ -49,9 +49,9 @@ node tools/check-plugin-manifest.mjs <插件目录>
 有 exports["."] 或 main，能被解析到真实入口文件
 ```
 
-## 设置页
+## 配置
 
-装好后 **设置 → Gal 创作** 是独立的一页（和「桌宠配置」「大肥鱼饲养手册」并列），不用再翻到插件详情里找：
+配置在 **插件详情页的 Config 表单**里改，不需要独立设置页：
 
 | 配置项 | 默认 | 说明 |
 |---|---|---|
@@ -59,12 +59,12 @@ node tools/check-plugin-manifest.mjs <插件目录>
 | 工作流模板 | `sdxl` | Illustrious-XL 或 Z-Image-Turbo |
 | Checkpoint 文件名 | 空 | 留空用模板默认 |
 | 生图 API 基址 | 空 | 如 `https://api.openai.com/v1` |
-| 生图 API 密钥 | 空 | 留空则不修改；存进 profile 配置层 |
+| 生图 API 密钥 | 空 | 留空则不发 Authorization |
 | 生图 API 模型 | `gpt-image-1` | |
 | 默认后端 | `auto` | 自动 / 本地 ComfyUI / 生图 API |
 | 单张出图超时 | `300000` | 毫秒 |
 
-页面走 DSH 的 settings Remote（`describe` 读、`update` 写），和插件详情页里的表单是同一份配置，改哪边都生效。设置优先于环境变量。
+优先级：工具参数 > Config 表单 > 环境变量 > 默认值。
 
 ## 八个工具
 

@@ -21,7 +21,16 @@
 2. **聊天记录文件**：微信 / QQ 导出文本、带时间戳的日志、`昵称：内容` 的纯文本、JSON 数组。
 3. **直接给原文**：把片段贴进参数里。
 
-## 五个工具
+## 九个工具
+
+前五个在这里展开，其余四个分工如下：
+
+| 工具 | 作用 |
+|---|---|
+| `gal_draft_append` | 把素材追加进章节草稿（见「章节草稿」一节） |
+| `gal_chapter_finalize` | 草稿 → 工程里的一章（见「章节草稿」一节） |
+| `gal_settings_probe` | 诊断：读 Host 的 settings 登记了哪些配置项 |
+| `gal_preset_probe` | 诊断：读 Host 的 agent preset roster 与每项的 `broken` 原因 |
 
 ### `gal_chat_parse`
 
@@ -127,15 +136,15 @@
 
 `imageApiKey` 会以明文存进 profile 的 patch 层，和 DSH 里其它插件的密钥一个待遇——介意的话就用环境变量，别写进设置。
 
-## 设置页
+## 配置
 
-装好后 **设置 → Gal 创作** 是一页独立的设置界面，和「桌宠配置」「大肥鱼饲养手册」并列。
+配置在 **插件详情页的 Config 表单**里改，不需要独立设置页。
 
 八项配置：ComfyUI 地址、工作流模板、checkpoint 文件名、生图 API 基址 / 密钥 / 模型、默认后端、单张超时。
 
-实现上走 DSH 的 settings Remote：`describe()` 读出当前 profile entry 的 schema 与脱敏值，`update()` 合并写回。所以它和插件详情页里的表单是同一份配置——改哪边都生效，不需要两份状态。
+优先级是工具参数 → Config 表单 → 环境变量 → 默认值。
 
-页面本身是插件自带的 client 模块（`client.js`），注册到 `settings.section`。它只声明依赖 `slots`；`remote.settings` 不可用时页面会降级成一行错误提示，而不是让整个设置面板崩掉。
+插件用 `@deepseek-ai/schemastery` 声明这八项，DSH 据此在插件详情里生成表单并校验取值。这里踩过一次坑：用 zod 声明的 Config 会被判 `unsupported`，结果是整个插件行不激活、全部工具消失——Config 的格式是插件加载的硬门槛。
 
 ## 章节草稿：聊够了直接成章
 
