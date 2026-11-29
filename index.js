@@ -19,6 +19,16 @@ import { createProject, addChapter, validateProject, describeProject, readCharac
 import { renderPreview } from './lib/preview.js'
 import { ASSET_DIRS, KIND_DIR, saveAsset, listAssets } from './lib/manifest.js'
 import {
+  readDraft,
+  appendTurns,
+  draftStats,
+  draftReadiness,
+  draftToTree,
+  clearDraft,
+  draftPath,
+  DRAFT_DIR,
+} from './lib/draft.js'
+import {
   COMFY_TEMPLATES,
   defaultTemplate,
   comfyProbe,
@@ -582,6 +592,205 @@ export function apply(ctx, rawConfig = {}) {
       }, 6000)
     },
   })
+  ctx.tools.register({
+    name: 'gal_draft_append',
+    description:
+      '把聊天内容追加进「章节草稿」。草稿是跨轮次、跨会话的持久素材层（<工程>/.gal-drafts/<章节>.json），'
+      + '上下文被压缩后仍然保留。source:"session" 可直接把当前会话最近 N 条落进草稿——用户只管聊，助手负责记。',
+    parameters: {
+      type: 'object',
+      properties: {
+        projectDir: { type: 'string', description: '工程目录绝对路径。目录不存在时会创建（草稿先于工程是允许的）。' },
+        chapterName: { type: 'string', description: '章名，草稿按章名分槽。' },
+        source: {
+          type: 'string',
+          enum: ['session'],
+          description: 'source:"session" 表示从当前会话取素材；此时忽略 turns。',
+        },
+        lastTurns: { type: 'number', description: 'source:"session" 时取最近 N 条，默认 20。' },
+        turns: {
+          type: 'array',
+          description: '直接给素材：[{kind:"say"|"narration", speaker?, text}]。与 source 二选一。',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['say', 'narration'] },
+              speaker: { type: 'string' },
+              text: { type: 'string' },
+            },
+            required: ['text'],
+            additionalProperties: false,
+          },
+        },
+        scene: { type: 'string', description: '这一章的地点/场景，用于就绪判据。' },
+        characters: { type: 'array', items: { type: 'string' }, description: '具名角色，可多次追加。' },
+        note: { type: 'string', description: '给作者自己的备注。' },
+      },
+      required: ['projectDir', 'chapterName'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    async execute(args, exec) {
+      let turns = Array.isArray(args.turns) ? args.turns : []
+      let from = 'manual'
+
+      if (args.source === 'session') {
+        const lastTurns = Number.isFinite(args.lastTurns) && args.lastTurns > 0 ? Math.floor(args.lastTurns) : 20
+        const parsed = sessionTurns(exec.agent?.session, { lastTurns })
+        if (!parsed) return '当前会话里没有可用的对话内容。改用 turns 直接给素材。'
+        turns = parsed.turns
+        from = 'session'
+      }
+
+      if (turns.length === 0) return '没有可追加的内容：给 turns，或 source:"session"。'
+
+      try {
+        const result = await appendTurns(args.projectDir, args.chapterName, turns, {
+          scene: args.scene,
+          characters: Array.isArray(args.characters) ? args.characters : [],
+          note: args.note,
+          from,
+        })
+        const readiness = draftReadiness(result.draft)
+        return clip({
+          draftFile: draftPath(args.projectDir, args.chapterName),
+          from,
+          added: result.added,
+          skipped: result.skipped,
+          stats: result.stats,
+          meta: result.draft.meta,
+          readiness,
+          warnings: result.warnings.length > 0 ? result.warnings : undefined,
+          next: readiness.ready
+            ? '素材够了，可以 gal_chapter_finalize 成章。'
+            : `还差：${readiness.reasons.join('；')}`,
+        }, 4000)
+      } catch (error) {
+        return `写草稿失败：${error.message}`
+      }
+    },
+  })
+
+  ctx.tools.register({
+    name: 'gal_chapter_finalize',
+    description:
+      '把章节草稿编译成 LetsGal 工程里的一章：读草稿 → 编译 → 写盘 → 校验 → 返回剧本摘要。'
+      + '不给 tree 时按草稿的线性顺序成章（没有分支）；要分支就在 tree 里显式写。',
+    parameters: {
+      type: 'object',
+      properties: {
+        projectDir: { type: 'string', description: '工程目录绝对路径。' },
+        chapterName: { type: 'string', description: '章名，与草稿槽名一致。' },
+        tree: { type: 'object', description: '可选。给了就用它成章（可含 choice/ops/when），忽略草稿的线性顺序。' },
+        treeFile: { type: 'string', description: '可选。剧情树 JSON 路径，与 tree 二选一。' },
+        mode: { type: 'string', enum: ['new', 'addChapter'], description: 'new 新建工程（默认）；addChapter 往已有工程追加。' },
+        overwrite: { type: 'boolean', description: 'mode:"new" 且目录已有工程时是否覆盖。' },
+        consumeDraft: { type: 'boolean', description: '成章成功后删除草稿，默认 false（便于重跑）。' },
+        preview: { type: 'boolean', description: '返回剧本摘要，默认 true。' },
+      },
+      required: ['projectDir', 'chapterName'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => text(value),
+    },
+    async execute(args) {
+      const loaded = await readDraft(args.projectDir, args.chapterName)
+      const draft = loaded.draft
+
+      let tree = args.tree
+      if (!tree && typeof args.treeFile === 'string' && args.treeFile.trim()) {
+        try {
+          tree = JSON.parse(await readFile(resolve(args.treeFile.trim()), 'utf8'))
+        } catch (error) {
+          return `读取剧情树文件失败：${error.message}`
+        }
+      }
+      const linearOnly = !tree || !Array.isArray(tree.nodes)
+      if (linearOnly) {
+        if (draft.turns.length === 0) {
+          return `草稿是空的（${draftPath(args.projectDir, args.chapterName)}），先用 gal_draft_append 攒素材，或直接给 tree。`
+        }
+        tree = draftToTree(draft)
+      }
+
+      const characters = Array.isArray(tree.characters) && tree.characters.length > 0
+        ? tree.characters
+        : (draft.meta.characters ?? []).map((name) => ({ name }))
+
+      const mode = args.mode === 'addChapter' ? 'addChapter' : 'new'
+      let seed = []
+      if (mode === 'addChapter') {
+        try {
+          seed = await readCharacters(args.projectDir)
+        } catch (error) {
+          return `读取已有角色失败：${error.message}`
+        }
+      }
+
+      let compiled
+      try {
+        compiled = compileTree(tree, { characters: [...seed, ...characters] })
+      } catch (error) {
+        return `剧情树编译失败：${error.message}`
+      }
+      if (compiled.fragments.every((fragment) => fragment.blocks.length === 0)) {
+        return '编译后没有任何 block，检查草稿内容或 tree。'
+      }
+
+      let result
+      try {
+        if (mode === 'addChapter') {
+          result = await addChapter({
+            projectDir: args.projectDir,
+            chapterName: args.chapterName,
+            fragments: compiled.fragments,
+            characters: compiled.characters,
+          })
+        } else {
+          result = await createProject({
+            projectDir: args.projectDir,
+            projectName: args.chapterName,
+            description: draft.meta.note || '',
+            chapterName: args.chapterName,
+            fragments: compiled.fragments,
+            characters: compiled.characters,
+            overwrite: args.overwrite === true,
+          })
+        }
+      } catch (error) {
+        return `写入工程失败：${error.message}`
+      }
+
+      const report = await validateProject(args.projectDir)
+      let consumed = false
+      if (report.ok && args.consumeDraft === true) {
+        consumed = await clearDraft(args.projectDir, args.chapterName)
+      }
+
+      return clip({
+        mode,
+        linearOnly,
+        draftStatus: loaded.status,
+        draftStats: draftStats(draft),
+        projectDir: result.projectDir,
+        chapterFile: result.chapterFile,
+        chapterId: result.chapterId,
+        stats: compiled.stats,
+        fragments: compiled.fragments.map((f) => ({ name: f.name, blocks: f.blocks.length })),
+        checklist: { ok: report.ok, issues: report.issues },
+        draftConsumed: consumed,
+        warnings: compiled.warnings.length > 0 ? compiled.warnings : undefined,
+        preview: args.preview === false ? undefined : renderPreview(compiled.fragments),
+        next: '在 LetsGal Studio 里用「打开工程」指向该目录。',
+      }, 6000)
+    },
+  })
+
   ctx.tools.register({
     name: 'gal_preset_probe',
     description:

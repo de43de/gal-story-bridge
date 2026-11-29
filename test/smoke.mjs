@@ -335,6 +335,88 @@ check('ops + next 同时给会警告并忽略 ops',
 const mixedChoice = JSON.parse(mixed.fragments[0].blocks.find((b) => b.type === 'branch').props.choices)[0]
 check('混合情况仍按 jump 处理', mixedChoice.mode === 'jump' && !mixedChoice.varOps, JSON.stringify(mixedChoice))
 
+console.log('\n[15] 章节草稿')
+const { appendTurns, readDraft, draftToTree, draftReadiness, clearDraft, draftPath } = await import('../lib/draft.js')
+const draftRoot = join(tmpdir(), `gal-draft-${Date.now()}`)
+const chName = '第一章'
+
+const d1 = await appendTurns(draftRoot, chName, [
+  { kind: 'say', speaker: '林昭', text: '末班车还有十分钟。' },
+  { kind: 'narration', text: '雨声盖住了脚步声。' },
+], { scene: '雨夜站台', characters: ['林昭'], from: 'test' })
+check('追加 2 条', d1.added === 2, String(d1.added))
+check('统计正确', d1.stats.turns === 2 && d1.stats.chars > 0, JSON.stringify(d1.stats))
+
+const d2 = await appendTurns(draftRoot, chName, [{ kind: 'say', speaker: '我', text: '我知道。' }], { characters: ['我'] })
+check('第二次追加是累积而非覆盖', d2.stats.turns === 3, String(d2.stats.turns))
+check('角色去重合并', d2.draft.meta.characters.join(',') === '林昭,我', d2.draft.meta.characters.join(','))
+check('场景跨次保留', d2.draft.meta.scene === '雨夜站台', d2.draft.meta.scene)
+check('sources 记录了来源', d2.draft.sources.length === 2, String(d2.draft.sources.length))
+
+const back = await readDraft(draftRoot, chName)
+check('回读一致', back.status === 'ok' && back.draft.turns.length === 3, `${back.status}/${back.draft.turns.length}`)
+
+const missing = await readDraft(draftRoot, '不存在的章')
+check('缺失返回空草稿而非报错', missing.status === 'missing' && missing.draft.turns.length === 0, missing.status)
+
+const draftFile = draftPath(draftRoot, chName)
+await writeTestFile(draftFile, '{ 这不是合法 json', 'utf8')
+const broken = await readDraft(draftRoot, chName)
+check('损坏时返回空草稿', broken.status === 'corrupt' && broken.draft.turns.length === 0, broken.status)
+const rawAfter = await readFile(draftFile, 'utf8')
+check('损坏时绝不覆盖原文件', rawAfter.includes('这不是'), rawAfter.slice(0, 16))
+
+await writeTestFile(draftFile, `\uFEFF${JSON.stringify({ version: 1, chapterName: chName, turns: [{ kind: 'say', speaker: 'A', text: '带BOM' }] })}`, 'utf8')
+const bomDraft = await readDraft(draftRoot, chName)
+check('带 BOM 的草稿也能读', bomDraft.status === 'ok' && bomDraft.draft.turns.length === 1, bomDraft.status)
+
+await writeTestFile(draftFile, JSON.stringify({ version: 99, turns: [] }), 'utf8')
+const wrongVersion = await readDraft(draftRoot, chName)
+check('版本不符被拒绝', wrongVersion.status === 'version', wrongVersion.status)
+
+const blanks = await appendTurns(draftRoot, '空白测试', [{ text: '   ' }, { text: '有效' }])
+check('空白 turn 被过滤', blanks.added === 1, String(blanks.added))
+
+await clearDraft(draftRoot, chName)
+const stacked = await appendTurns(draftRoot, chName, [
+  { kind: 'narration', text: '末班车还有十分钟。' },
+  { kind: 'say', speaker: '林昭', text: '你来了。' },
+  { kind: 'say', speaker: '我', text: '我来了。' },
+  { kind: 'narration', text: '车门合上。' },
+], { scene: '站台', characters: ['林昭', '我'] })
+const fromDraft = draftToTree(stacked.draft)
+check('草稿转树：节点数一致', fromDraft.nodes.length === 4, String(fromDraft.nodes.length))
+const draftCompiled = compileTree(fromDraft, {
+  characters: (stacked.draft.meta.characters ?? []).map((name) => ({ name })),
+})
+const draftProj = join(tmpdir(), `gal-draft-proj-${Date.now()}`)
+await createProject({
+  projectDir: draftProj,
+  projectName: '草稿成章',
+  chapterName: chName,
+  fragments: draftCompiled.fragments,
+  characters: draftCompiled.characters,
+})
+const draftReport = await validateProject(draftProj)
+check('草稿成章后工程校验通过', draftReport.ok === true, JSON.stringify(draftReport.issues))
+await rm(draftProj, { recursive: true, force: true })
+
+const thin = draftReadiness({ turns: [{ kind: 'say', speaker: 'A', text: 'x' }], meta: { scene: '', characters: [] } })
+check('素材不足时 not ready', thin.ready === false && thin.reasons.length >= 2, JSON.stringify(thin.reasons))
+check('四轮也还不够（门槛 8 轮）', draftReadiness(stacked.draft).ready === false,
+  JSON.stringify(draftReadiness(stacked.draft).reasons))
+
+const richTurns = Array.from({ length: 10 }, (_, i) => (
+  i % 2 === 0
+    ? { kind: 'narration', text: `第 ${i + 1} 段旁白。` }
+    : { kind: 'say', speaker: '林昭', text: `第 ${i + 1} 句台词。` }
+))
+const richDraft = await appendTurns(draftRoot, '够了的章', richTurns, { scene: '站台', characters: ['林昭'] })
+const fat = draftReadiness(richDraft.draft)
+check('十轮素材就 ready', fat.ready === true, JSON.stringify(fat.reasons))
+check('ready 时无提示原因', fat.reasons.length === 0, JSON.stringify(fat.reasons))
+await rm(draftRoot, { recursive: true, force: true })
+
 await rm(dir, { recursive: true, force: true })
 
 async function addChapterSafe(projectDir, fragments, characters) {

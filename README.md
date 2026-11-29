@@ -13,11 +13,11 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.5.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.6.0/market/index.json
 ```
 
 > 三种写法，按需要挑：
-> - `@v0.5.0` — 版本固定，内容不可变（推荐）
+> - `@v0.6.0` — 版本固定，内容不可变（推荐）
 > - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 > - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
 
@@ -29,15 +29,18 @@ dsh plugin add /path/to/gal-story-bridge
 
 或在 DSH 里 **Plugins → Add plugin** 指向这个目录。装完要重启 DSH，Host 侧才加载新模块。
 
-## 五个工具
+## 八个工具
 
 | 工具 | 作用 |
 |---|---|
 | `gal_chat_parse` | 读聊天记录（文件 / 原文 / 当前会话），还原说话人轮次 |
-| `gal_story_build` | 剧情树 → LetsGal 工程（新建 / 追加章节） |
+| `gal_draft_append` | 把素材追加进章节草稿（跨轮次、跨会话持久） |
+| `gal_chapter_finalize` | 草稿 → 工程里的一章，编译 + 校验 + 回剧本摘要 |
+| `gal_story_build` | 剧情树 → LetsGal 工程（新建 / 追加章节），无草稿的快路径 |
 | `gal_project_check` | 校验章节、片段、角色引用的完整性 |
 | `gal_image_backends` | 探测生图后端（ComfyUI 在线状态、显存、checkpoint、已配置的 API） |
 | `gal_gen_image` | 生成图像素材，落进 `assets/` 并登记进清单 |
+| `gal_preset_probe` | 诊断：读 Host 的 preset roster 与每个 preset 的 `broken` 原文 |
 
 ## Gal 创作模式（Agent preset）
 
@@ -130,6 +133,35 @@ preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸
 > `when` 的表达式语法由 Studio 解释，插件只做透传。如果 Studio 提示「条件表达式问题」，按它给的写法调整那一行即可。
 
 `gal_story_build` 另外支持 `treeFile`（剧情树走文件，避免超长参数）和 `preview: true`（返回剧本摘要）。
+
+## 章节草稿：聊够了直接成章
+
+目标是**你只管聊**。助手在对话里发现可用素材就静默记进草稿，攒够了提议成章，你点头它落盘。
+
+```bash
+# 助手每次发现素材时自动做（也可手动触发）
+gal_draft_append(projectDir="…/雨夜站台", chapterName="第一话", source="session", lastTurns=20)
+
+# 攒够了，成章
+gal_chapter_finalize(projectDir="…/雨夜站台", chapterName="第一话", preview=true)
+```
+
+草稿存在 `<工程>/.gal-drafts/<章名>.json`——纯文本，你可以直接读、直接改：
+
+```json
+{
+  "version": 1,
+  "chapterName": "第一话",
+  "meta": { "scene": "雨夜站台", "characters": ["林昭"], "note": "" },
+  "turns": [{ "kind": "say", "speaker": "林昭", "text": "末班车还有十分钟。" }]
+}
+```
+
+**为什么必须落盘，不能靠模型记忆**：`sessionTurns` 只读当前会话，上下文一旦被 compact，被压缩掉的部分就再也读不回来。草稿是跨轮次、跨会话唯一的持久副本。今天聊 5 轮、明天聊 8 轮，靠的就是它。
+
+**「聊够了」怎么判断**：不数轮数。判据是场景、具名角色、叙事量三者齐了，`readiness.reasons` 会告诉你还差什么。助手只在齐了之后提一句「这已经够一章了，要落成《章名》吗」，不报进度条。
+
+**线性 vs 分支**：不给 `tree` 时按草稿顺序成章，没有分支、没有跳转语义。要分支就在 `tree` 里显式写 `choice`——这样 `ops`/`next` 互斥那类坑永远不会经由草稿产生。返回里的 `linearOnly` 会明确告诉你这次是哪种。
 
 ## 生图
 

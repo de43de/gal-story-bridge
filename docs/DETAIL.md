@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.5.0/market/index.json`
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.6.0/market/index.json`
 - **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
 
 装完要重启 DSH，Host 侧才会加载新模块。
@@ -126,6 +126,25 @@
 环境变量：`GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）、`COMFYUI_URL`。
 
 `imageApiKey` 会以明文存进 profile 的 patch 层，和 DSH 里其它插件的密钥一个待遇——介意的话就用环境变量，别写进设置。
+
+## 章节草稿：聊够了直接成章
+
+用户的期望是「正常聊十几轮，然后得到一章」。所以草稿不是可选项，是主路径。
+
+两个工具：
+
+| 工具 | 作用 |
+|---|---|
+| `gal_draft_append` | 把素材（`turns` 或 `source:"session"`）追加进草稿 |
+| `gal_chapter_finalize` | 草稿 → 编译 → 写盘 → 校验 → 回剧本摘要 |
+
+草稿位置 `<工程>/.gal-drafts/<章名>.json`，纯文本、可手改。放在工程内是为了跟着工程走；避开 `.studio/` 是因为那里由 Studio 自己管，避开 `assets/` 是因为资源清单只认白名单目录。
+
+**它是唯一能跨会话的东西**。`sessionTurns` 只读当前会话，上下文被 compact 之后被压掉的部分读不回来。草稿落盘 = 素材不会丢。
+
+就绪判据不看轮数，看「场景 + 具名角色 + 叙事量」三样；`readiness.reasons` 会说明还缺什么。助手只在齐了之后提议一次，不重复推销。
+
+草稿是**扁平线性**的，不含分支。不给 `tree` 时成章结果没有跳转语义（返回 `linearOnly: true`）；要分支就在 `tree` 里显式写 `choice`。这样 `ops` 与 `next` 互斥那类限制永远不会经由草稿产生。
 
 ## 素材清单格式
 
