@@ -47,14 +47,13 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      // 只声明 slots。remote 用 ctx.get 软取：既不用 inject 触发严格校验，
-      // 又能在它缺席时降级成错误提示，而不是让整个 client 插件不激活。
-      inject: ['slots'],
+      // 官方 client 插件的写法就是这个：remote 与 remote.settings 都要声明。
+      // 少了它，访问 ctx.remote 会被 Cordis 的严格校验拦下。
+      inject: ['slots', 'remote', 'remote.settings'],
       apply(ctx) {
         function settingsRemote() {
           try {
-            const service = typeof ctx.get === 'function' ? ctx.get('remote') : undefined
-            const settings = service && service.settings
+            const settings = ctx.remote && ctx.remote.settings
             return settings && typeof settings === 'object' ? settings : undefined
           } catch {
             return undefined

@@ -117,9 +117,10 @@ try {
 }
 
 console.log('\n[7] 静态守卫')
-check('不再直接访问 ctx.remote（会触发 inject 严格校验）', !/ctx\.remote/u.test(code))
-check('改为 ctx.get 软取 remote', /ctx\.get\('remote'\)/u.test(code))
-check('get 调用包在 try 里', /try\s*\{[^}]*ctx\.get\('remote'\)/u.test(code) || code.includes('function settingsRemote()'))
+check('inject 声明了 remote', /inject:\s*\[[^\]]*'remote'/u.test(code))
+check('inject 声明了 remote.settings', /'remote\.settings'/u.test(code))
+check('通过 ctx.remote.settings 访问', /ctx\.remote\.settings/u.test(code))
+check('访问包在 try 里', /function settingsRemote\(\)\s*\{\s*try/u.test(code))
 
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)
 process.exit(failed === 0 ? 0 : 1)
