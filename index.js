@@ -453,7 +453,7 @@ export function apply(ctx, rawConfig = {}) {
         assetDirs: ASSET_DIRS,
         hint: comfy.online
           ? undefined
-          : 'ComfyUI 没有响应。可在 E:\\绘图 跑 启动ComfyUI.bat，或在设置里配置生图 API。',
+          : 'ComfyUI 没有响应。先确认本地 ComfyUI 已启动，或在 Config 里配置生图 API。',
       }
       if (args.projectDir) {
         try {
@@ -492,7 +492,7 @@ export function apply(ctx, rawConfig = {}) {
         template: {
           type: 'string',
           enum: ['sdxl', 'zimage'],
-          description: 'ComfyUI 工作流模板：sdxl = Illustrious-XL（832x1216，28 步），zimage = Z-Image-Turbo GGUF（1024x1024，8 步）。默认 sdxl。',
+          description: 'ComfyUI 工作流模板：sdxl（832x1216，28 步）或 zimage（1024x1024，8 步）。默认 sdxl。checkpoint 用 Config 的 comfyCheckpoint 指定。',
         },
         seed: { type: 'number', description: '随机种子。不给就随机。' },
         steps: { type: 'number', description: '采样步数，覆盖模板默认值。' },
@@ -534,7 +534,7 @@ export function apply(ctx, rawConfig = {}) {
           return JSON.stringify({
             error: '没有可用的生图后端',
             comfyui: comfy,
-            hint: '启动本地 ComfyUI（E:\\绘图\\启动ComfyUI.bat），或设置 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY 后重试。',
+            hint: '启动本地 ComfyUI，或设置 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY 后重试。',
           }, null, 2)
         }
       }

@@ -66,9 +66,9 @@ const { imagesEndpoint } = await import('../lib/imagegen.js')
 check('裸域名补 /v1', imagesEndpoint('https://api.openai.com') === 'https://api.openai.com/v1/images/generations', imagesEndpoint('https://api.openai.com'))
 check('已带 /v1 不重复', imagesEndpoint('https://api.openai.com/v1') === 'https://api.openai.com/v1/images/generations', imagesEndpoint('https://api.openai.com/v1'))
 check('末尾斜杠被吃掉', imagesEndpoint('https://api.openai.com/v1/') === 'https://api.openai.com/v1/images/generations', imagesEndpoint('https://api.openai.com/v1/'))
-check('兼容模式 /compatible-mode/v1', imagesEndpoint('https://dashscope.aliyuncs.com/compatible-mode/v1') === 'https://dashscope.aliyuncs.com/compatible-mode/v1/images/generations', imagesEndpoint('https://dashscope.aliyuncs.com/compatible-mode/v1'))
-check('方舟 /api/v3', imagesEndpoint('https://ark.cn-beijing.volces.com/api/v3') === 'https://ark.cn-beijing.volces.com/api/v3/images/generations', imagesEndpoint('https://ark.cn-beijing.volces.com/api/v3'))
-check('智谱 /api/paas/v4', imagesEndpoint('https://open.bigmodel.cn/api/paas/v4') === 'https://open.bigmodel.cn/api/paas/v4/images/generations', imagesEndpoint('https://open.bigmodel.cn/api/paas/v4'))
+check('带额外路径段的 base', imagesEndpoint('https://api.example.com/openai/v1') === 'https://api.example.com/openai/v1/images/generations', imagesEndpoint('https://api.example.com/openai/v1'))
+check('v3 版本段', imagesEndpoint('https://api.example.com/api/v3') === 'https://api.example.com/api/v3/images/generations', imagesEndpoint('https://api.example.com/api/v3'))
+check('v4 版本段', imagesEndpoint('https://api.example.com/api/paas/v4') === 'https://api.example.com/api/paas/v4/images/generations', imagesEndpoint('https://api.example.com/api/paas/v4'))
 check('空值返回空串', imagesEndpoint('') === '', imagesEndpoint(''))
 
 // 1) b64_json

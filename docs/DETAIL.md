@@ -119,13 +119,13 @@
 | `projectDir` / `prompt` | 必填 |
 | `kind` | `background` `character` `cg` `ui` `particle` `transition` `dynamic`，决定目录 |
 | `backend` | `auto`（默认）/ `comfyui` / `api` |
-| `template` | `sdxl`（Illustrious-XL，832×1216，28 步）/ `zimage`（Z-Image-Turbo GGUF，1024×1024，8 步） |
+| `template` | `sdxl`（832×1216，28 步）/ `zimage`（1024×1024，8 步） |
 | `negative` / `width` / `height` / `seed` / `steps` / `cfg` / `checkpoint` | 覆盖模板默认值 |
 | `count` | 张数，最多 4 |
 
 后端来源：
 
-- **ComfyUI** — 默认 `http://127.0.0.1:8188`，可用 `comfyUrl` 或环境变量 `COMFYUI_URL` 覆盖。启动脚本在 `E:\绘图\启动ComfyUI.bat`。
+- **ComfyUI** — 默认 `http://127.0.0.1:8188`，可用 `comfyUrl` 或环境变量 `COMFYUI_URL` 覆盖。
 - **生图 API** — OpenAI 兼容的 `POST /v1/images/generations`。
 
 配置优先级：**DSH 设置面板 → 环境变量 → 内置默认**。

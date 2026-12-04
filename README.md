@@ -16,10 +16,11 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.8.0/market/index.json
 ```
 
-> 三种写法，按需要挑：
-> - `@v0.8.0` — 版本固定，内容不可变（推荐）
-> - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
-> - `@<commit>` — 换成 7 位 commit sha，刚发布就想拿到最新版时用它（CDN 对新 tag 有几十秒索引延迟）
+三种 ref 写法：
+
+- `@v0.8.0` — 版本固定，内容不可变（推荐）
+- `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
+- `@<commit>` — 7 位 commit sha，刚发布就想拿到最新版时用它
 
 ### 直接装
 
@@ -27,46 +28,26 @@ https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.8.0/market/index.json
 dsh plugin add /path/to/gal-story-bridge
 ```
 
-或在 DSH 里 **Plugins → Add plugin** 指向这个目录。装完要重启 DSH，Host 侧才加载新模块。
-
-### 装前自检（别跳过）
-
-声明了 `dsh.client` 却没在 `exports` 里给 `./client`，后果**不是**这个插件不工作，而是 **DSH 整体启动失败**——必需的 client modules 插件激活不了，整机起不来。
-
-装任何插件前先跑：
-
-```powershell
-node tools/check-plugin-manifest.mjs <插件目录>
-```
-
-看到 `verdict: 清单通过` 再装；出现 `CLIENT_EXPORT_MISSING` 一律先修。
-
-三条硬规则：
-
-```
-声明 dsh.client  ⇒  exports 必须含 "./client"，且文件真实存在
-声明 dsh.bundle  ⇒  dsh.bundle.patch 指向的 cordis.patch.yml 必须存在
-有 exports["."] 或 main，能被解析到真实入口文件
-```
+或在 DSH 里 **Plugins → Add plugin** 指向这个目录。装完重启 DSH，Host 侧才加载新模块。
 
 ## 配置
 
-配置在 **插件详情页的 Config 表单**里改，不需要独立设置页：
+配置在 **插件详情页的 Config 表单**里改：
 
 | 配置项 | 默认 | 说明 |
 |---|---|---|
-| ComfyUI 地址 | `http://127.0.0.1:8188` | 本地绘图台 |
-| 工作流模板 | `sdxl` | Illustrious-XL 或 Z-Image-Turbo |
+| ComfyUI 地址 | `http://127.0.0.1:8188` | 本地 ComfyUI |
+| 工作流模板 | `sdxl` | `sdxl` / `zimage` |
 | Checkpoint 文件名 | 空 | 留空用模板默认 |
-| 生图 API 基址 | 空 | 如 `https://api.openai.com/v1` |
+| 生图 API 基址 | 空 | OpenAI 兼容接口的 base |
 | 生图 API 密钥 | 空 | 留空则不发 Authorization |
 | 生图 API 模型 | `gpt-image-1` | |
-| 默认后端 | `auto` | 自动 / 本地 ComfyUI / 生图 API |
+| 默认后端 | `auto` | `auto` / `comfyui` / `api` |
 | 单张出图超时 | `300000` | 毫秒 |
 
 优先级：工具参数 > Config 表单 > 环境变量 > 默认值。
 
-## 八个工具
+## 九个工具
 
 | 工具 | 作用 |
 |---|---|
@@ -75,26 +56,24 @@ node tools/check-plugin-manifest.mjs <插件目录>
 | `gal_chapter_finalize` | 草稿 → 工程里的一章，编译 + 校验 + 回剧本摘要 |
 | `gal_story_build` | 剧情树 → LetsGal 工程（新建 / 追加章节），无草稿的快路径 |
 | `gal_project_check` | 校验章节、片段、角色引用的完整性 |
-| `gal_image_backends` | 探测生图后端（ComfyUI 在线状态、显存、checkpoint、已配置的 API） |
+| `gal_image_backends` | 探测可用的生图后端 |
 | `gal_gen_image` | 生成图像素材，落进 `assets/` 并登记进清单 |
-| `gal_preset_probe` | 诊断：读 Host 的 preset roster 与每个 preset 的 `broken` 原文 |
+| `gal_settings_probe` | 诊断：读 Host 登记了哪些配置项 |
+| `gal_preset_probe` | 诊断：读 agent preset roster 与激活失败原因 |
 
 ## Gal 创作模式（Agent preset）
 
-仓库里带了一个 agent preset。装进 DSH 之后，新建会话时它会和 standard / ptc / minimal / cordis 并列出现在 preset 选择器里，名字叫 **Gal 创作**。
+仓库里带了一个 agent preset。装进 DSH 之后，新建会话时它会和其它预设并列出现在选择器里，名字叫 **Gal 创作**。
 
 ```bash
-# 把 presets/gal 整个目录拷到工作区，然后指向它
 dsh plugin add /path/to/presets/gal
 ```
-
-或者在 DSH 里 **Plugins → Add plugin** 指向 `presets/gal` 目录。装完重启 DSH。
 
 它做三件事：
 
 - 给 agent 一段 galgame 创作的系统提示：工作流顺序、写作约定（一句台词一个 block、分支互斥规则）、边界（不碰音频与 Live2D、不编造世界观）
-- 挂上本插件的五个工具
-- 配好文件读写、搜索、web、todo，以及精简的 compaction
+- 挂上本插件的工具
+- 配好文件读写、搜索、web、todo
 
 preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸掉旧的**，否则两条声明会抢同一个位置。
 
@@ -167,7 +146,7 @@ preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸
 
 > **`ops` 和 `next` 不能同时用。** LetsGal 的 jump 选项装不下变量操作——同时写会忽略 `ops` 并给出警告。要累积变量就去掉 `next`，要跳转就单独用 jump 选项。
 >
-> `when` 的表达式语法由 Studio 解释，插件只做透传。如果 Studio 提示「条件表达式问题」，按它给的写法调整那一行即可。
+> `when` 的表达式语法由 Studio 解释，插件只做透传。如果 Studio 提示条件表达式有问题，按它给的写法调整那一行即可。
 
 `gal_story_build` 另外支持 `treeFile`（剧情树走文件，避免超长参数）和 `preview: true`（返回剧本摘要）。
 
@@ -176,10 +155,7 @@ preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸
 目标是**你只管聊**。助手在对话里发现可用素材就静默记进草稿，攒够了提议成章，你点头它落盘。
 
 ```bash
-# 助手每次发现素材时自动做（也可手动触发）
 gal_draft_append(projectDir="…/雨夜站台", chapterName="第一话", source="session", lastTurns=20)
-
-# 攒够了，成章
 gal_chapter_finalize(projectDir="…/雨夜站台", chapterName="第一话", preview=true)
 ```
 
@@ -194,7 +170,7 @@ gal_chapter_finalize(projectDir="…/雨夜站台", chapterName="第一话", pre
 }
 ```
 
-**为什么必须落盘，不能靠模型记忆**：`sessionTurns` 只读当前会话，上下文一旦被 compact，被压缩掉的部分就再也读不回来。草稿是跨轮次、跨会话唯一的持久副本。今天聊 5 轮、明天聊 8 轮，靠的就是它。
+**为什么要落盘**：会话上下文是有窗口的，聊久了早期内容会被裁掉。草稿是跨轮次、跨会话唯一的持久副本——今天聊 5 轮、明天聊 8 轮，靠的就是它。
 
 **「聊够了」怎么判断**：不数轮数。判据是场景、具名角色、叙事量三者齐了，`readiness.reasons` 会告诉你还差什么。助手只在齐了之后提一句「这已经够一章了，要落成《章名》吗」，不报进度条。
 
@@ -221,55 +197,38 @@ gal_gen_image(
 
 ### 两个模板
 
-| template | 模型 | 默认尺寸 | 步数 |
-|---|---|---|---|
-| `sdxl` | Illustrious-XL-v1.1 | 832×1216 | 28 |
-| `zimage` | Z-Image-Turbo Q4_K_M (GGUF) | 1024×1024 | 8 |
+| template | 默认尺寸 | 步数 |
+|---|---|---|
+| `sdxl` | 832×1216 | 28 |
+| `zimage` | 1024×1024 | 8 |
+
+模板是通用的 SDXL / 蒸馏模型工作流，checkpoint 用 Config 里的 `comfyCheckpoint` 指定，留空则用模板自带的名字。
 
 ### 两个后端
 
-**ComfyUI** — 默认 `http://127.0.0.1:8188`。任何 API 格式的 workflow 都能改，内置的这两份取自 `E:\绘图\_workflows` 里验证过的版本。ComfyUI 自己启动用 `E:\绘图\启动ComfyUI.bat`。
+**ComfyUI** — 默认 `http://127.0.0.1:8188`。任何 API 格式的 workflow 都能改。
 
 **生图 API** — 任意 OpenAI 兼容的 `images/generations`，`b64_json` 和 `url` 两种返回都支持。地址拼接会自己判断版本段：
 
 | 你填的 base | 实际请求 |
 |---|---|
-| `https://api.openai.com` | `…/v1/images/generations` |
-| `https://api.openai.com/v1` | `…/v1/images/generations`（不会重复） |
-| `https://dashscope.aliyuncs.com/compatible-mode/v1` | `…/compatible-mode/v1/images/generations` |
-| `https://ark.cn-beijing.volces.com/api/v3` | `…/api/v3/images/generations` |
-| `https://open.bigmodel.cn/api/paas/v4` | `…/api/paas/v4/images/generations` |
-
-### 配置
-
-**首选设置面板**：Settings → Plugins → Galgame 剧情桥。
-
-| 设置项 | 默认 | 说明 |
-|---|---|---|
-| `comfyUrl` | `http://127.0.0.1:8188` | 本地 ComfyUI 地址 |
-| `comfyTemplate` | `sdxl` | `sdxl` / `zimage` |
-| `comfyCheckpoint` | 空 | 留空用模板默认 |
-| `imageApiBaseUrl` | 空 | 生图 API 基址 |
-| `imageApiKey` | 空 | 生图 API 密钥 |
-| `imageApiModel` | `gpt-image-1` | 模型名 |
-| `preferBackend` | `auto` | `auto` / `comfyui` / `api` |
-| `timeoutMs` | `300000` | 单张超时毫秒 |
-
-优先级：**设置面板 → 环境变量 → 内置默认**。也可以用环境变量：
-
-```powershell
-$env:GAL_IMAGE_API_BASE  = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-$env:GAL_IMAGE_API_KEY   = "sk-…"
-$env:GAL_IMAGE_API_MODEL = "wanx2.1-t2i-turbo"
-```
+| `https://api.example.com` | `…/v1/images/generations` |
+| `https://api.example.com/v1` | `…/v1/images/generations`（不会重复） |
+| `https://api.example.com/openai/v1` | `…/openai/v1/images/generations` |
 
 `backend: "auto"` 会先探 ComfyUI，在线就用它，否则落到 API。每次调用也能传 `apiBaseUrl` / `apiKey` / `apiModel` 临时覆盖。
 
-> `imageApiKey` 写进设置时会以明文存进 profile 的 patch 层（和 DSH 里其它插件一个待遇）。介意就用环境变量。
+密钥写在 Config 里会存进 profile 的配置层。不想落盘就用环境变量：
+
+```powershell
+$env:GAL_IMAGE_API_BASE  = "https://api.example.com/v1"
+$env:GAL_IMAGE_API_KEY   = "sk-…"
+$env:GAL_IMAGE_API_MODEL = "your-model"
+```
 
 ## 给人用：命令行
 
-Host 插件改了要重启 DSH 才加载新代码；CLI 直接调同一套 lib，立刻可用。
+CLI 直接调同一套 lib，不依赖 DSH 运行中的插件。
 
 ```bash
 # 聊天记录 → 说话人轮次
@@ -308,11 +267,11 @@ node bin/gal-story.mjs demo ./演示 --preview
 
 `main` 里的 `branch` block 用 `props.choices`（JSON 字符串）记录选项，每项 `{ mode: "jump", text, fragmentId }`。
 
-字段形状对齐 LetsGal Studio 1.11.0 自己保存的工程：`project.json` 52 个字段、`characters.json` 11 个字段、`narration` block 字段集全部一致。
+字段形状对齐 LetsGal Studio 1.11.0 保存的工程：`project.json`、`characters.json`、各类 block 的字段集与它自己写出来的一致。
 
 ## 素材清单格式
 
-`assets/.manifest.json` 的形状从 Studio 的校验代码还原，两条硬规则：
+`assets/.manifest.json` 的形状照 Studio 的约定来，两条硬规则：
 
 ```json
 {
@@ -365,16 +324,16 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 ## 测试
 
 ```bash
-node test/smoke.mjs               # 80 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单
-node test/api-mock.mjs            # 20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
-node test/config.mjs              # 19 条：Config 加载与字段投影
+node test/smoke.mjs               # 107 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单、章节草稿、分镜
+node test/api-mock.mjs            #  20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
+node test/config.mjs              #  21 条：Config 结构与字段投影
 node test/format-audit.mjs <Studio保存过的工程> <生成的工程>   # 字段级对照
 node test/regen-demo.mjs <目标目录>                           # 重新生成演示工程
 node test/imagegen.mjs probe                                  # 探测 ComfyUI
 node test/imagegen.mjs gen <工程目录> "<prompt>" --kind character --template sdxl
 ```
 
-合计 119 条断言。
+合计 148 条断言。
 
 ## 许可
 

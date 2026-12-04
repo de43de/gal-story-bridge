@@ -1,9 +1,15 @@
 /**
  * 验证 Config 在「link 到工作区」这条路径下能被正确加载。
  * 不设 DSH_PROFILE_DIR 时应当优雅降级（Config 为 undefined），插件仍可工作。
+ *
+ * 需要真跑时用环境变量给 profile 目录，例如：
+ *   DSH_PROFILE_DIR=/path/to/.dsh/profiles/desktop node test/config.mjs
  */
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
 process.env.DSH_PROFILE_DIR = process.env.DSH_PROFILE_DIR
-  || 'C:/Users/huang\'xu\'guang/.dsh/profiles/desktop'
+  || join(homedir(), '.dsh', 'profiles', 'desktop')
 
 const mod = await import('../index.js')
 
