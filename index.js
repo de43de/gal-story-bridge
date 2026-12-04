@@ -11,7 +11,9 @@
  */
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { parseChatLog, toScriptText } from './lib/chatlog.js'
 import { sessionTurns } from './lib/session.js'
 import { compileTree } from './lib/tree.js'
@@ -42,14 +44,50 @@ export const name = 'gal-story-bridge'
 export const inject = { required: ['tools'], optional: ['settings'] }
 
 /**
- * Config 用 @deepseek-ai/schemastery（DSH 的 Config 投影认这个格式；zod 会被判 unsupported）。
- * 本插件是 link 到工作区的，按真实路径找不到 profile 的 node_modules，所以显式从 profile 目录 require。
+ * 找装着 schemastery 的 profile 目录。
+ * 不依赖 DSH_PROFILE_DIR（Host 进程里常常没设），直接按 DSH 的约定位置扫 ~/.dsh/profiles/<name>。
+ */
+function findProfileWithSchemastery() {
+  const base = join(homedir(), '.dsh', 'profiles')
+  try {
+    for (const name of readdirSync(base)) {
+      const candidate = join(base, name)
+      if (existsSync(join(candidate, 'node_modules', '@deepseek-ai', 'schemastery', 'package.json'))) {
+        return candidate
+      }
+    }
+  } catch {
+    /* 没有 ~/.dsh/profiles 时走后面的候选 */
+  }
+  return ''
+}
+
+/**
+ * Config 用 @deepseek-ai/schemastery（DSH 的 Config 投影只认这个格式；zod 会被判 unsupported，
+ * 结果是整个插件行不激活）。本插件 link 到工作区，按真实路径找不到 profile 的 node_modules，
+ * 所以按「确定存在的宿主位置」逐个尝试：
+ *   1. 扫 ~/.dsh/profiles/* 找到真的装着 schemastery 的那个
+ *   2. 环境变量 DSH_PROFILE_DIR
+ *   3. DSH 自己的安装目录（<exe>/resources/app.asar/dsh/node_modules）
+ *   4. DSH_HOME / 当前工作目录
  */
 function loadSchemastery() {
   const seeds = []
+
+  const profileDir = findProfileWithSchemastery()
+  if (profileDir) seeds.push(join(profileDir, 'package.json'))
   if (process.env.DSH_PROFILE_DIR) seeds.push(join(process.env.DSH_PROFILE_DIR, 'package.json'))
+
+  const exeDir = typeof process.execPath === 'string' ? dirname(process.execPath) : ''
+  if (exeDir) {
+    seeds.push(join(exeDir, 'resources', 'app.asar', 'dsh', 'node_modules', 'package.json'))
+    seeds.push(join(exeDir, 'resources', 'app', 'dsh', 'node_modules', 'package.json'))
+    seeds.push(join(exeDir, 'resources', 'app.asar', 'node_modules', 'package.json'))
+  }
+
   if (process.env.DSH_HOME) seeds.push(join(process.env.DSH_HOME, 'package.json'))
   seeds.push(join(process.cwd(), 'package.json'))
+
   for (const seed of seeds) {
     try {
       return createRequire(seed)('@deepseek-ai/schemastery')
