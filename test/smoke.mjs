@@ -105,7 +105,7 @@ const dag = {
 }
 const dagCompiled = compileTree(dag, { characters: [{ name: '林昭' }] })
 const sayCount = dagCompiled.fragments.flatMap((f) => f.blocks).filter((bl) => bl.type === 'dialogue').length
-check('合流点按路径复制（2 份台词）', sayCount === 2, `实际 ${sayCount}`)
+check('合流点共享片段（台词只留 1 份，不再按路径复制）', sayCount === 1, `实际 ${sayCount}`)
 
 console.log('\n[7] 剧情树编译：环检测')
 const loop = { nodes: [
@@ -446,6 +446,39 @@ check('出场角色去重并合并', sb.includes('出场：林昭、我'), sb.sp
 check('分支显示选项数', sb.includes('◆ 怎么回应（2 个）'), '')
 check('开头 scene 不重复输出转场行', !sb.includes('场景转场：雨夜站台'), '')
 check('没有镜头时给明确文案', renderStoryboard([{ name: 'x', blocks: [] }]) === '（没有可渲染的镜头）', '')
+
+console.log('\n[17] 分支合流')
+const mergeTree = {
+  start: 'm1',
+  characters: [{ name: '林昭' }, { name: '我' }],
+  nodes: [
+    { id: 'm1', type: 'say', speaker: '林昭', text: '选一个。' },
+    { id: 'm2', type: 'choice', title: '怎么回应', options: [
+      { text: '留下', next: 'm10' },
+      { text: '离开', next: 'm10' },
+      { text: '沉默', next: 'm20' },
+    ] },
+    { id: 'm10', type: 'narration', text: '合流点。' },
+    { id: 'm11', type: 'say', speaker: '我', text: '都一样。' },
+    { id: 'm20', type: 'say', speaker: '我', text: '我什么也没说。' },
+    { id: 'm12', type: 'end', text: '结束。' },
+  ],
+}
+const merged = compileTree(mergeTree)
+const mergeChoices = JSON.parse(merged.fragments[0].blocks.find((b) => b.type === 'branch').props.choice ?? merged.fragments[0].blocks.find((b) => b.type === 'branch').props.choices)
+check('指向同一目标的选项共享片段', mergeChoices[0].fragmentId === mergeChoices[1].fragmentId, mergeChoices.map((c) => c.fragmentId.slice(0, 6)).join(','))
+check('指向不同目标的选项各自独立', mergeChoices[2].fragmentId !== mergeChoices[0].fragmentId, '')
+check('合流片段只生成一份（fragments 不膨胀）', merged.fragments.length === 3, String(merged.fragments.length))
+check('stats.merged 记了合流次数', merged.stats.merged === 1, String(merged.stats.merged))
+check('合流片段名标出合流语义', merged.fragments.some((f) => f.name.startsWith('合流_')), merged.fragments.map((f) => f.name).join(','))
+check('合流后内容不重复', JSON.stringify(merged.fragments).split('合流点。').length - 1 === 1, '')
+
+console.log('\n[18] tree.characters 生效')
+check('树里声明的角色被采用', merged.characters.length === 2, String(merged.characters.length))
+check('不再触发「自动补建角色」警告', !merged.warnings.some((w) => w.includes('不在 characters 里')), JSON.stringify(merged.warnings))
+const noCharTree = { start: 'x1', nodes: [{ id: 'x1', type: 'say', speaker: '无名', text: '嗨。' }] }
+const noChar = compileTree(noCharTree)
+check('没声明角色时才补建', noChar.characters.length === 1 && noChar.warnings.some((w) => w.includes('不在 characters 里')), JSON.stringify(noChar.warnings))
 
 await rm(dir, { recursive: true, force: true })
 
