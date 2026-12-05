@@ -79,13 +79,22 @@ window.__ModuleLoader__.load({
           }
         }
 
-        function Panel() {
+        function Panel(props) {
+          // slot 把会话级 hook 当 props 传进来。读不到 preset 时放行，
+          // 免得因为 hook 名字变化把整个页签锁死。
+          const useSession = props && typeof props.useSession === 'function' ? props.useSession : null
+          const preset = useSession
+            ? useSession((snapshot) => (snapshot && (snapshot.agentPreset ?? snapshot.agent_preset)) ?? null)
+            : null
+          const isGalMode = useSession === null ? true : preset === 'gal'
+
           const [state, setState] = React.useState({ status: 'loading', value: {}, revision: undefined, error: null })
           const [draft, setDraft] = React.useState({})
           const [saving, setSaving] = React.useState(false)
           const [note, setNote] = React.useState(null)
 
           const load = React.useCallback(async () => {
+            if (!isGalMode) return
             setState((s) => ({ ...s, status: 'loading', error: null }))
             try {
               const remote = settingsRemote()
@@ -153,6 +162,16 @@ window.__ModuleLoader__.load({
           }
 
           const body = []
+
+          if (!isGalMode) {
+            return h('div', { className: 'gsv-page' },
+              h('style', null, CSS),
+              h('div', { className: 'gsv-inner' },
+                h('h2', { className: 'gsv-title' }, 'Galgame 剧情桥'),
+                h('p', { className: 'gsv-lede' },
+                  '这个页签只在「Gal 创作」预设下可用。新建会话时在预设里选它，就能在这里配置生图后端。'),
+                h('p', { className: 'gsv-hint' }, `当前预设：${preset === null || preset === undefined ? '（读取不到）' : preset}`)))
+          }
 
           if (state.status === 'loading') {
             body.push(h('p', { className: 'gsv-lede', key: 'l' }, '读取配置中…'))
