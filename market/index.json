@@ -75,12 +75,12 @@
       },
       "versions": [
         {
-          "version": "1.0.0",
-          "publishTimestamp": 1795926000,
+          "version": "1.0.1",
+          "publishTimestamp": 1796451807,
           "source": {
             "type": "git",
             "url": "https://github.com/de43de/gal-story-bridge.git",
-            "commit": "01cd8f9d7e4fdb44ff0f7811a13ca474a72d0cd9"
+            "commit": "30bda5f15382c339610cbb4d90f201ae082dc917"
           },
           "engines": {}
         }
