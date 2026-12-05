@@ -1,3 +1,11 @@
+/**
+ * 插件清单自检：确认 dsh.client 有 ./client 导出、bundle patch 与入口文件都存在。
+ *
+ * 声明了 dsh.client 却不导出 ./client 会让 DSH 整体启动失败（不是单插件失灵），
+ * 所以装之前先跑这个。
+ *
+ * 用法: node tools/check-plugin-manifest.mjs <插件目录>
+ */
 #!/usr/bin/env node
 // DSH 插件清单自检：在安装/启用前抓出会导致宿主启动失败的清单缺陷。
 // 用法: node check-plugin-manifest.mjs <插件目录>

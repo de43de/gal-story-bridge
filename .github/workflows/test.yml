@@ -1,0 +1,31 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 这三个都不依赖 DSH 运行时，也不碰网络
+      - name: 剧情树编译 / 草稿 / 分镜
+        run: node test/smoke.mjs
+
+      - name: OpenAI 兼容路径（本地 mock）
+        run: node test/api-mock.mjs
+
+      - name: 通用 HTTP 执行器（once / poll，本地 mock）
+        run: node test/http-provider.mjs
+
+      # Config 需要 profile 里的 schemastery；CI 没有，脚本会自行跳过
+      - name: Config 结构
+        run: node test/config.mjs
