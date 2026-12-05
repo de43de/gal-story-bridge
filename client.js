@@ -9,15 +9,34 @@ window.__ModuleLoader__.load({
     const NS = 'gal-story-bridge'
 
     /** 与 Host 侧 Config 一一对应；顺序即表单顺序 */
+    /**
+     * 与 Host 侧 Config 一一对应。
+     * section 用于分组，同一 section 的字段连续渲染在一个小标题下。
+     */
     const FIELDS = [
-      { key: 'comfyUrl', label: 'ComfyUI 地址', type: 'text', placeholder: 'http://127.0.0.1:8188' },
-      { key: 'comfyTemplate', label: '工作流模板', type: 'select', options: [['sdxl', 'sdxl（832×1216，28 步）'], ['zimage', 'zimage（1024×1024，8 步）']] },
-      { key: 'comfyCheckpoint', label: 'Checkpoint 文件名', type: 'text', placeholder: '留空则用模板默认' },
-      { key: 'imageApiBaseUrl', label: '生图 API 基址', type: 'text', placeholder: 'https://api.example.com/v1' },
-      { key: 'imageApiKey', label: '生图 API 密钥', type: 'secret', placeholder: '留空则不修改' },
-      { key: 'imageApiModel', label: '生图 API 模型', type: 'text', placeholder: 'gpt-image-1' },
-      { key: 'preferBackend', label: '默认后端', type: 'select', options: [['auto', '自动（先试 ComfyUI）'], ['comfyui', '本地 ComfyUI'], ['api', '生图 API']] },
-      { key: 'timeoutMs', label: '单张出图超时（毫秒）', type: 'number' },
+      { key: 'imageApiBaseUrl', section: '端点', label: '生图端点基址', type: 'text', placeholder: '本地或远端都填这里，如 http://127.0.0.1:7860' },
+      { key: 'imageApiKey', section: '端点', label: '生图 API 密钥', type: 'secret', placeholder: '留空则不修改' },
+      { key: 'imageApiModel', section: '端点', label: '生图 API 模型', type: 'text', placeholder: '服务要求 model 字段时才需要' },
+      { key: 'preferBackend', section: '端点', label: '默认后端', type: 'select', options: [['auto', '自动'], ['comfyui', 'ComfyUI 专用协议（旧）'], ['http', '通用 HTTP']] },
+      { key: 'timeoutMs', section: '端点', label: '单张出图超时（毫秒）', type: 'number' },
+
+      { key: 'imageHttpMode', section: '通用 HTTP', label: '模式', type: 'select', options: [['once', 'once — 一次请求直接返回图'], ['poll', 'poll — 提交后轮询取结果']] },
+      { key: 'imageHttpMethod', section: '通用 HTTP', label: '方法', type: 'select', options: [['POST', 'POST'], ['GET', 'GET'], ['PUT', 'PUT']] },
+      { key: 'imageHttpPath', section: '通用 HTTP', label: '提交路径', type: 'text', placeholder: '/images/generations 或 /prompt' },
+      { key: 'imageHttpHeaders', section: '通用 HTTP', label: '请求头（JSON）', type: 'text', placeholder: '{"Authorization":"Bearer {{key}}"}' },
+      { key: 'imageHttpBody', section: '通用 HTTP', label: '请求体（JSON 模板）', type: 'text', placeholder: '{"prompt":"{{prompt}}","n":{{n}}}' },
+      { key: 'imageHttpResponseType', section: '通用 HTTP', label: '响应类型', type: 'select', options: [['json', 'json — 按路径取图'], ['binary', 'binary — 响应体就是图']] },
+      { key: 'imageHttpPick', section: '通用 HTTP', label: 'once 取图路径', type: 'text', placeholder: 'data[0].b64_json' },
+
+      { key: 'imageHttpResponsePick', section: '轮询（poll）', label: '任务 id 路径', type: 'text', placeholder: 'prompt_id' },
+      { key: 'imageHttpPollPath', section: '轮询（poll）', label: '轮询路径', type: 'text', placeholder: '/history/{{id}}' },
+      { key: 'imageHttpPollInterval', section: '轮询（poll）', label: '轮询间隔（毫秒）', type: 'number' },
+      { key: 'imageHttpImagePick', section: '轮询（poll）', label: '取图条目路径', type: 'text', placeholder: '{{id}}.outputs.*.images[0]' },
+      { key: 'imageHttpImagePath', section: '轮询（poll）', label: '下载地址模板', type: 'text', placeholder: '/view?filename={{filename}}&subfolder={{subfolder}}&type={{type}}' },
+
+      { key: 'comfyUrl', section: 'ComfyUI 专用（旧）', label: 'ComfyUI 地址', type: 'text', placeholder: 'http://127.0.0.1:8188' },
+      { key: 'comfyTemplate', section: 'ComfyUI 专用（旧）', label: '工作流模板', type: 'select', options: [['sdxl', 'sdxl（832×1216，28 步）'], ['zimage', 'zimage（1024×1024，8 步）']] },
+      { key: 'comfyCheckpoint', section: 'ComfyUI 专用（旧）', label: 'Checkpoint 文件名', type: 'text', placeholder: '留空则用模板默认' },
     ]
 
     const CSS = `
@@ -25,6 +44,8 @@ window.__ModuleLoader__.load({
 .gsv-inner { display: flex; flex-direction: column; gap: 14px; max-width: 620px; }
 .gsv-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .gsv-lede { margin: 0; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
+.gsv-section { margin: 10px 0 -4px; padding-top: 12px; border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--dsw-alias-label-secondary); }
 .gsv-row { display: flex; flex-direction: column; gap: 5px; }
 .gsv-label { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .gsv-input { box-sizing: border-box; width: 100%; padding: 7px 10px; font: inherit; font-size: 13px;
@@ -146,7 +167,12 @@ window.__ModuleLoader__.load({
           } else {
             body.push(h('p', { className: 'gsv-lede', key: 'lede' },
               '生图后端与默认参数。改动直接写进当前 profile 的插件配置，优先级高于环境变量。'))
+            let lastSection = null
             for (const field of FIELDS) {
+              if (field.section && field.section !== lastSection) {
+                lastSection = field.section
+                body.push(h('h3', { className: 'gsv-section', key: `sec-${lastSection}` }, lastSection))
+              }
               const current = draft[field.key] === undefined ? '' : draft[field.key]
               const control = field.type === 'select'
                 ? h('select', {
