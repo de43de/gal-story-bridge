@@ -4,3 +4,5 @@ node_modules/
 Thumbs.db
 *.tmp
 dist/
+# 本地交接笔记（含本机路径，不进仓库）
+HANDOFF.md
