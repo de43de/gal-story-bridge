@@ -13,12 +13,12 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.1/market/index.json
 ```
 
 三种 ref 写法：
 
-- `@v1.0.0` — 版本固定，内容不可变（推荐）
+- `@v1.0.1` — 版本固定，内容不可变（推荐）
 - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 - `@<commit>` — 7 位 commit sha，刚发布就想拿到最新版时用它
 
