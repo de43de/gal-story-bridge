@@ -27,6 +27,10 @@ jobs:
       - name: 剧情树编译 / 草稿 / 分镜
         run: node test/smoke.mjs
 
+      # 工具函数体：mock ctx + 临时工程，9 个工具各跑一次
+      - name: 工具层端到端
+        run: node test/tools.mjs
+
       - name: OpenAI 兼容路径（本地 mock）
         run: node test/api-mock.mjs
 

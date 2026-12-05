@@ -13,12 +13,12 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.1/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.2/market/index.json
 ```
 
 三种 ref 写法：
 
-- `@v1.0.1` — 版本固定，内容不可变（推荐）
+- `@v1.0.2` — 版本固定，内容不可变（推荐）
 - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 - `@<commit>` — 7 位 commit sha，刚发布就想拿到最新版时用它
 
@@ -559,6 +559,7 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 
 ```bash
 node test/smoke.mjs           # 120 条：剧情树编译、分支合流、变量、工程读写、校验、会话读取、资源清单、草稿、分镜
+node test/tools.mjs          #  28 条：9 个工具的 execute 各跑一次（mock ctx + 临时工程），外加配置字段三处一致性
 node test/api-mock.mjs        #  20 条：OpenAI 兼容路径的 mock 端点
 node test/config.mjs          #  34 条：Config 二十项的结构、默认值与 volatile 标记
 node test/http-provider.mjs   #  21 条：通用 HTTP 执行器——once / poll / 模板渲染 / 取图判定 / 报错 / 轮询失败策略
@@ -574,7 +575,7 @@ node test/regen-demo.mjs <目标目录>                           # 重新生成
 node test/imagegen.mjs probe                                  # 探测 ComfyUI
 ```
 
-合计 195 条断言，全部不依赖真实 API。
+合计 223 条断言，全部不依赖真实 API。
 
 ## 许可
 

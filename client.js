@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
       { key: 'imageApiBaseUrl', section: '端点', label: '生图端点基址', type: 'text', placeholder: '本地或远端都填这里，如 http://127.0.0.1:7860' },
       { key: 'imageApiKey', section: '端点', label: '生图 API 密钥', type: 'secret', placeholder: '留空则不修改' },
       { key: 'imageApiModel', section: '端点', label: '生图 API 模型', type: 'text', placeholder: '服务要求 model 字段时才需要' },
-      { key: 'preferBackend', section: '端点', label: '默认后端', type: 'select', options: [['auto', '自动'], ['comfyui', 'ComfyUI 专用协议（旧）'], ['http', '通用 HTTP']] },
+      { key: 'preferBackend', section: '端点', label: '默认后端', type: 'select', options: [['auto', '自动'], ['comfyui', 'ComfyUI 专用协议（旧）'], ['http', '通用 HTTP'], ['api', 'OpenAI 兼容（images/generations）']] },
       { key: 'timeoutMs', section: '端点', label: '单张出图超时（毫秒）', type: 'number' },
 
       { key: 'imageHttpMode', section: '通用 HTTP', label: '模式', type: 'select', options: [['once', 'once — 一次请求直接返回图'], ['poll', 'poll — 提交后轮询取结果']] },

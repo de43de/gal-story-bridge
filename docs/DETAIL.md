@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.1/market/index.json`
+- **插件市场** — 在 DSH 的 插件 → Discover 里添加 `https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.2/market/index.json`
 - **本地目录** — `dsh plugin add /path/to/gal-story-bridge`，或用 Plugins → Add plugin 指向目录
 
 装完要重启 DSH，Host 侧才会加载新模块。
@@ -220,12 +220,16 @@
 ## 测试
 
 ```bash
-node test/smoke.mjs       # 80 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单
-node test/api-mock.mjs    # 20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
-node test/config.mjs      # 19 条：Config 加载与字段投影
+node test/smoke.mjs           # 120 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单、草稿、分镜
+node test/tools.mjs           #  28 条：9 个工具的 execute 各跑一次，外加配置字段三处一致性
+node test/api-mock.mjs        #  20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
+node test/config.mjs          #  34 条：Config 加载与字段投影
+node test/http-provider.mjs   #  21 条：通用 HTTP 执行器（once / poll / 轮询失败策略）
 ```
 
-合计 119 条断言。`format-audit` 用来把生成的工程与 Studio 自己保存过的工程做逐字段对照。
+合计 223 条断言。`format-audit` 用来把生成的工程与 Studio 自己保存过的工程做逐字段对照。
+
+工具实现住在 `tools/<name>.js`（每个文件自带注册与 execute），`index.js` 只负责 Config、配置解析和把它们装起来；`lib/` 是与宿主无关的纯逻辑，CLI 直接复用。
 
 ## 不重启也能用：CLI
 
