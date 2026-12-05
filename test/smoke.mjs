@@ -480,6 +480,29 @@ const noCharTree = { start: 'x1', nodes: [{ id: 'x1', type: 'say', speaker: '无
 const noChar = compileTree(noCharTree)
 check('没声明角色时才补建', noChar.characters.length === 1 && noChar.warnings.some((w) => w.includes('不在 characters 里')), JSON.stringify(noChar.warnings))
 
+console.log('\n[19] 独立变量赋值（setver）')
+const setvarTree = {
+  start: 'v1',
+  characters: [{ name: '林昭' }],
+  nodes: [
+    { id: 'v1', type: 'say', speaker: '林昭', text: '进来吧。' },
+    { id: 'v2', type: 'setvar', key: '好感', op: '+=', value: 2 },
+    { id: 'v3', type: 'setvar', key: 'hp', op: '=', aVar: 'hp', binOp: '-', b: 5 },
+    { id: 'v4', type: 'setvar', key: '称号', op: '=', value: '旅人' },
+    { id: 'v5', type: 'end', text: '完。' },
+  ],
+}
+const sv = compileTree(setvarTree)
+const svBlocks = sv.fragments.flatMap((f) => f.blocks).filter((b) => b.type === 'setver')
+check('setvar 节点编译成 setver block', svBlocks.length === 3, String(svBlocks.length))
+check('累加式：op 非 = 时 bKind 为 none',
+  svBlocks[0].props.op === '+=' && svBlocks[0].props.bKind === 'none' && svBlocks[0].props.aLit === '2',
+  JSON.stringify(svBlocks[0].props))
+check('二元式：op 归为 = 并带 binOp',
+  svBlocks[1].props.op === '=' && svBlocks[1].props.aKind === 'var' && svBlocks[1].props.binOp === '-' && svBlocks[1].props.bLit === '5',
+  JSON.stringify(svBlocks[1].props))
+check('字符串字面量原样写入', svBlocks[2].props.aLit === '旅人', JSON.stringify(svBlocks[2].props))
+
 await rm(dir, { recursive: true, force: true })
 
 async function addChapterSafe(projectDir, fragments, characters) {
