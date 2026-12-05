@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
      * section 用于分组，同一 section 的字段连续渲染在一个小标题下。
      */
     const FIELDS = [
+      { key: 'imageGenEnabled', section: '端点', label: '开启 AI 生图', type: 'boolean' },
       { key: 'imageApiBaseUrl', section: '端点', label: '生图端点基址', type: 'text', placeholder: '本地或远端都填这里，如 http://127.0.0.1:7860' },
       { key: 'imageApiKey', section: '端点', label: '生图 API 密钥', type: 'secret', placeholder: '留空则不修改' },
       { key: 'imageApiModel', section: '端点', label: '生图 API 模型', type: 'text', placeholder: '服务要求 model 字段时才需要' },
@@ -61,6 +62,10 @@ window.__ModuleLoader__.load({
 .gsv-status.error { color: var(--dsw-alias-state-error-primary); }
 .gsv-status.ok { color: var(--dsw-alias-state-success-primary); }
 .gsv-hint { margin: 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.gsv-check-wrap { display: flex; align-items: center; gap: 8px; }
+.gsv-check-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.gsv-check-row input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--dsw-alias-brand-primary); }
 `
 
     function unwrap(result) {
@@ -153,6 +158,11 @@ window.__ModuleLoader__.load({
                   patch[field.key] = num
                   continue
                 }
+                // 布尔字段必须传真正的 true/false，字符串会被 schema 拒掉
+                if (field.type === 'boolean') {
+                  patch[field.key] = raw === true || text === 'true'
+                  continue
+                }
                 if (field.type === 'secret' && text === '') continue
                 patch[field.key] = text
               }
@@ -208,22 +218,35 @@ window.__ModuleLoader__.load({
               const placeholder = field.type === 'secret'
                 ? (hasStoredSecret ? '已设置（留空则保持原值）' : '未设置')
                 : field.placeholder
-              const control = field.type === 'select'
-                ? h('select', {
-                  className: 'gsv-input',
-                  value: current,
-                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
-                }, field.options.map(([value, label]) => h('option', { key: value, value }, label)))
-                : h('input', {
-                  className: 'gsv-input',
-                  type: field.type === 'number' ? 'number' : (field.type === 'secret' ? 'password' : 'text'),
-                  placeholder,
-                  value: current,
-                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
-                })
+              const control = field.type === 'boolean'
+                ? h('label', { className: 'gsv-check-row' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: current === 'true' || current === true,
+                    onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.checked })),
+                  }),
+                  h('span', null, current === 'true' || current === true ? '已开启' : '已关闭'))
+                : field.type === 'select'
+                  ? h('select', {
+                    className: 'gsv-input',
+                    value: current,
+                    onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                  }, field.options.map(([value, label]) => h('option', { key: value, value }, label)))
+                  : h('input', {
+                    className: 'gsv-input',
+                    type: field.type === 'number' ? 'number' : (field.type === 'secret' ? 'password' : 'text'),
+                    placeholder,
+                    value: current,
+                    onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                  })
               body.push(h('div', { className: 'gsv-row', key: field.key },
-                h('label', { className: 'gsv-label' }, field.label),
-                control))
+                // 布尔字段的复选框自己就是 label，外面再套一层 label 会变成嵌套 label
+                field.type === 'boolean' ? null : h('label', { className: 'gsv-label' }, field.label),
+                field.type === 'boolean'
+                  ? h('div', { className: 'gsv-check-wrap' },
+                    control,
+                    h('span', { className: 'gsv-label' }, field.label))
+                  : control))
             }
             body.push(h('div', { className: 'gsv-actions', key: 'a' },
               h('button', { className: 'gsv-button', disabled: saving, onClick: save }, saving ? '保存中…' : '保存'),

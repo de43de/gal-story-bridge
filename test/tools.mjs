@@ -6,7 +6,7 @@
  *
  *   node test/tools.mjs
  */
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,7 +61,7 @@ const defaultBlock = /const DEFAULT_CONFIG = \{([\s\S]*?)\n\}/u.exec(indexSource
 const defaultKeys = defaultBlock ? [...defaultBlock[1].matchAll(/^ {2}(\w+):/gmu)].map((match) => match[1]) : []
 const fieldBlock = /const FIELDS = \[([\s\S]*?)\n {4}\]/u.exec(clientSource)
 const fieldKeys = fieldBlock ? [...fieldBlock[1].matchAll(/key: '(\w+)'/gu)].map((match) => match[1]) : []
-check('Config 有 20 个字段', configKeys.length === 20, String(configKeys.length))
+check('Config 有 21 个字段', configKeys.length === 21, String(configKeys.length))
 check('Config 与 DEFAULT_CONFIG 一致', sameSet(configKeys, defaultKeys), `缺 ${missing(configKeys, defaultKeys).join(',') || '无'}`)
 check('Config 与 client FIELDS 一致', sameSet(configKeys, fieldKeys), `缺 ${missing(configKeys, fieldKeys).join(',') || '无'}；多 ${missing(fieldKeys, configKeys).join(',') || '无'}`)
 
@@ -158,6 +158,31 @@ console.log('\n[11] 道具：多张图同名要带序号')
 const { withIndex } = await import('../lib/toolkit.js')
 check('插在扩展名前', withIndex('a/b.png', 2) === 'a/b-2.png', withIndex('a/b.png', 2))
 check('没扩展名就接在后面', withIndex('plain', 2) === 'plain-2', withIndex('plain', 2))
+
+console.log('\n[12] 关掉 AI 生图后，生图工具直接拒绝且不联网')
+const offTools = new Map()
+const offCtx = {
+  tools: { register: (definition) => { offTools.set(definition.name, definition); return () => {} } },
+  settings: { configure: () => () => {}, describe: () => [] },
+  effect: (callback) => callback(),
+  get: () => undefined,
+}
+apply(offCtx, { imageGenEnabled: false, comfyUrl: 'http://127.0.0.1:1', imageApiBaseUrl: '', timeoutMs: 800 })
+
+const runOff = async (name, args) => {
+  const tool = offTools.get(name)
+  const value = await tool.execute(args, { agent: undefined })
+  return JSON.parse(tool.output.render(args, value)[0].text)
+}
+const offGen = await runOff('gal_gen_image', { projectDir: proj, prompt: '雨夜' })
+check('gal_gen_image 报未开启', offGen.enabled === false && /已关闭/u.test(offGen.error), offGen.error)
+check('提示里指向开关名称', /开启 AI 生图/u.test(offGen.hint ?? ''), String(offGen.hint).slice(0, 30))
+check('没有写出任何资源', !existsSync(join(proj, 'assets', 'backgrounds')) || readdirSync(join(proj, 'assets', 'backgrounds')).length === 0)
+
+const offBackends = await runOff('gal_image_backends', { projectDir: proj })
+check('gal_image_backends 报未开启', offBackends.enabled === false, String(offBackends.enabled))
+check('关掉时不探测后端', offBackends.comfyui === undefined, JSON.stringify(offBackends.comfyui ?? null))
+check('仍然回报配置形状', offBackends.settings?.comfyUrl === 'http://127.0.0.1:1', JSON.stringify(offBackends.settings ?? {}))
 
 rmSync(workspace, { recursive: true, force: true })
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)

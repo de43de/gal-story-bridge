@@ -98,6 +98,8 @@ export const Config = z
     comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址').volatile(),
     comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板').volatile(),
     comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认').volatile(),
+    // —— 总开关：关掉后生图工具直接拒绝，不探测也不联网 ——
+    imageGenEnabled: z.boolean().default(true).description('是否开启 AI 生图；关掉后剧情结构照常产出').volatile(),
     imageApiBaseUrl: z.string().default('').description('生图端点基址——本地或远端都填这里（ComfyUI 例外，它有单独的 comfyUrl）').volatile(),
     imageApiKey: z.string().default('').description('生图 API 密钥').volatile(),
     imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名').volatile(),
@@ -123,6 +125,7 @@ const DEFAULT_CONFIG = {
   comfyUrl: 'http://127.0.0.1:8188',
   comfyTemplate: 'sdxl',
   comfyCheckpoint: '',
+  imageGenEnabled: true,
   imageApiBaseUrl: '',
   imageApiKey: '',
   imageApiModel: 'gpt-image-1',

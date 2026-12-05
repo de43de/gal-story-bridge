@@ -32,6 +32,8 @@
                 1. 需要外部素材时用 gal_chat_parse（聊天记录文件或原文）。
                 2. 结构用 gal_story_build，或等草稿够了一并成章。
                 3. 素材用 gal_gen_image：先 gal_image_backends 确认后端，再按 kind 生成立绘与背景。
+                   配置里关掉「开启 AI 生图」时，这两个工具都会直接说明未开启——那就跳过图像，
+                   只产出剧情结构，不要反复重试。
                 4. 验收用 gal_project_check。ok 为 true 且无 error 才算闭合。
                 5. 当 gal_draft_append 返回的 readiness.ready 为 true，用一句话提议成章：
                    「这已经够一章了，要落成《章名》吗」。不要报轮数，不要报进度条，不要解释判据。

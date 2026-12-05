@@ -44,8 +44,8 @@ if (raw) {
   const names = Object.keys(dict)
   console.log('  字段:', names.join(', '))
   check('根是 object', root?.type === 'object', String(root?.type))
-  check('字段齐全（20 项）', names.length === 20, String(names.length))
-  for (const key of ['comfyUrl', 'comfyTemplate', 'comfyCheckpoint', 'imageApiBaseUrl', 'imageApiKey', 'imageApiModel', 'preferBackend', 'timeoutMs', 'imageHttpMethod', 'imageHttpPath', 'imageHttpHeaders', 'imageHttpBody', 'imageHttpMode', 'imageHttpResponseType', 'imageHttpPick', 'imageHttpResponsePick', 'imageHttpPollPath', 'imageHttpPollInterval', 'imageHttpImagePick', 'imageHttpImagePath']) {
+  check('字段齐全（21 项）', names.length === 21, String(names.length))
+  for (const key of ['imageGenEnabled', 'comfyUrl', 'comfyTemplate', 'comfyCheckpoint', 'imageApiBaseUrl', 'imageApiKey', 'imageApiModel', 'preferBackend', 'timeoutMs', 'imageHttpMethod', 'imageHttpPath', 'imageHttpHeaders', 'imageHttpBody', 'imageHttpMode', 'imageHttpResponseType', 'imageHttpPick', 'imageHttpResponsePick', 'imageHttpPollPath', 'imageHttpPollInterval', 'imageHttpImagePick', 'imageHttpImagePath']) {
     check(`含 ${key}`, names.includes(key))
   }
   const comfy = raw.refs?.[dict.comfyUrl]
@@ -57,7 +57,7 @@ if (raw) {
   check('timeoutMs 默认 300000', timeout?.meta?.default === 300000, JSON.stringify(timeout?.meta?.default))
   // DSH 的 settings.describe() 只保留 volatile 字段；一个都没有时整个 entry 会被跳过
   const volatileFlags = Object.values(dict).map((id) => raw.refs?.[id]?.meta?.volatile === true)
-  check('每个字段都声明了 volatile', volatileFlags.length === 20 && volatileFlags.every(Boolean),
+  check('每个字段都声明了 volatile', volatileFlags.length === 21 && volatileFlags.every(Boolean),
     volatileFlags.map((v) => (v ? 'v' : '-')).join(''))
 }
 

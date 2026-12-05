@@ -39,16 +39,17 @@ dsh plugin add /path/to/gal-story-bridge
 
 页签本身在所有会话都可见，但**内容只在「Gal 创作」预设下渲染**；其它预设里点进去是一行引导 + 当前预设名。（DSH 的 `conversation.view` 注册是全局的，做不到按会话隐藏按钮；组件里读不到预设时会放行，避免锁死。）
 
-共 20 项，界面上分四组。
+共 21 项，界面上分四组。
 
 **端点**
 
 | 配置项 | 默认 | 说明 |
 |---|---|---|
+| `imageGenEnabled` | `true` | **AI 生图总开关**。关掉后 `gal_gen_image` / `gal_image_backends` 直接说明未开启，不探测、不联网、不写 `assets/`；剧情结构照常产出 |
 | `imageApiBaseUrl` | 空 | 生图端点基址，本地或远端都填这里 |
 | `imageApiKey` | 空 | 留空则不发认证头 |
 | `imageApiModel` | `gpt-image-1` | 服务要求 `model` 字段时才需要 |
-| `preferBackend` | `auto` | `auto` / `comfyui` / `http` |
+| `preferBackend` | `auto` | `auto` / `comfyui` / `http` / `api` |
 | `timeoutMs` | `300000` | 单张出图超时（毫秒） |
 
 **通用 HTTP**
@@ -559,9 +560,9 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 
 ```bash
 node test/smoke.mjs           # 120 条：剧情树编译、分支合流、变量、工程读写、校验、会话读取、资源清单、草稿、分镜
-node test/tools.mjs          #  28 条：9 个工具的 execute 各跑一次（mock ctx + 临时工程），外加配置字段三处一致性
+node test/tools.mjs          #  34 条：9 个工具的 execute 各跑一次（mock ctx + 临时工程）、配置字段三处一致性、生图开关
 node test/api-mock.mjs        #  20 条：OpenAI 兼容路径的 mock 端点
-node test/config.mjs          #  34 条：Config 二十项的结构、默认值与 volatile 标记
+node test/config.mjs          #  35 条：Config 二十一项的结构、默认值与 volatile 标记
 node test/http-provider.mjs   #  21 条：通用 HTTP 执行器——once / poll / 模板渲染 / 取图判定 / 报错 / 轮询失败策略
 ```
 
@@ -575,7 +576,7 @@ node test/regen-demo.mjs <目标目录>                           # 重新生成
 node test/imagegen.mjs probe                                  # 探测 ComfyUI
 ```
 
-合计 223 条断言，全部不依赖真实 API。
+合计 230 条断言，全部不依赖真实 API。
 
 ## 许可
 

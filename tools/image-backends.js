@@ -28,6 +28,20 @@ export function registerImageBackends(ctx, shared) {
       render: (_args, value) => text(value),
     },
     async execute(args) {
+      // 关掉生图时不做任何探测（探测本身要等后端超时），只回报开关状态与当前配置
+      if (settings.imageGenEnabled === false) {
+        return clip({
+          enabled: false,
+          hint: 'AI 生图已在配置里关闭，所以没有探测后端。要生成图像就在「Gal 创作」页签或插件 Config 里打开「开启 AI 生图」。',
+          settings: {
+            comfyUrl: settings.comfyUrl,
+            preferBackend: settings.preferBackend,
+            imageApiBaseUrl: settings.imageApiBaseUrl || '(未填)',
+            imageHttpPath: settings.imageHttpPath || '(未填)',
+          },
+        }, 4000)
+      }
+
       const base = args.comfyUrl || settings.comfyUrl
       const comfy = await comfyProbe(base)
       const http = await httpProbe(settings.imageApiBaseUrl, settings.timeoutMs)

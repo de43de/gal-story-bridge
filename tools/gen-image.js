@@ -75,6 +75,15 @@ export function registerGenImage(ctx, shared) {
       render: (_args, value) => text(value),
     },
     async execute(args) {
+      // 总开关：关掉时立刻返回，不探测、不联网、不写 assets
+      if (settings.imageGenEnabled === false) {
+        return JSON.stringify({
+          error: 'AI 生图已关闭',
+          enabled: false,
+          hint: '在「Gal 创作」页签或插件 Config 里打开「开启 AI 生图」后再调用。关闭期间不要重复尝试本工具，直接产出剧情结构即可。',
+        }, null, 2)
+      }
+
       const kind = args.kind ?? 'background'
       const dirName = KIND_DIR[kind]
       if (!dirName) return `kind「${kind}」没有对应的资源目录。可用：${Object.keys(KIND_DIR).join(', ')}`
