@@ -37,16 +37,47 @@ dsh plugin add /path/to/gal-story-bridge
 - **会话头部的「Gal 创作」tab**（和「对话」「上下文」并排）——点开就是表单，保存立即生效
 - **插件详情页的 Config 表单**
 
+共 20 项，界面上分四组。
+
+**端点**
+
 | 配置项 | 默认 | 说明 |
 |---|---|---|
-| ComfyUI 地址 | `http://127.0.0.1:8188` | 本地 ComfyUI |
-| 工作流模板 | `sdxl` | `sdxl` / `zimage` |
-| Checkpoint 文件名 | 空 | 留空用模板默认 |
-| 生图 API 基址 | 空 | OpenAI 兼容接口的 base |
-| 生图 API 密钥 | 空 | 留空则不发 Authorization |
-| 生图 API 模型 | `gpt-image-1` | |
-| 默认后端 | `auto` | `auto` / `comfyui` / `api` |
-| 单张出图超时 | `300000` | 毫秒 |
+| `imageApiBaseUrl` | 空 | 生图端点基址，本地或远端都填这里 |
+| `imageApiKey` | 空 | 留空则不发认证头 |
+| `imageApiModel` | `gpt-image-1` | 服务要求 `model` 字段时才需要 |
+| `preferBackend` | `auto` | `auto` / `comfyui` / `http` |
+| `timeoutMs` | `300000` | 单张出图超时（毫秒） |
+
+**通用 HTTP**
+
+| 配置项 | 说明 |
+|---|---|
+| `imageHttpMode` | `once`（一次请求出图）/ `poll`（提交后轮询） |
+| `imageHttpMethod` | `POST` / `GET` / `PUT` |
+| `imageHttpPath` | 提交路径，如 `/images/generations`、`/prompt` |
+| `imageHttpHeaders` | 请求头 JSON 模板 |
+| `imageHttpBody` | 请求体 JSON 模板 |
+| `imageHttpResponseType` | `json`（按 pick 取图）/ `binary`（响应体就是图） |
+| `imageHttpPick` | once 模式的取图路径，如 `data[0].b64_json` |
+
+**轮询（poll）**
+
+| 配置项 | 说明 |
+|---|---|
+| `imageHttpResponsePick` | 从提交响应里取任务 id，如 `prompt_id` |
+| `imageHttpPollPath` | 轮询路径，如 `/history/{{id}}` |
+| `imageHttpPollInterval` | 轮询间隔（毫秒），默认 800 |
+| `imageHttpImagePick` | 从轮询结果取图条目，如 `{{id}}.outputs.*.images[0]` |
+| `imageHttpImagePath` | 由图条目拼下载地址 |
+
+**ComfyUI 专用（旧，保留兼容）**
+
+| 配置项 | 说明 |
+|---|---|
+| `comfyUrl` | ComfyUI 地址 |
+| `comfyTemplate` | `sdxl` / `zimage` |
+| `comfyCheckpoint` | checkpoint 文件名，留空用模板默认 |
 
 优先级：工具参数 > Config 表单 > 环境变量 > 默认值。
 
@@ -106,12 +137,26 @@ preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸
 }
 ```
 
-节点类型：`narration`、`say`、`story`（整屏长文）、`comment`、`choice`、`end`、`block`（直通任意原始 block）。
+节点类型：`narration`、`say`、`story`（整屏长文）、`comment`、`choice`、`setvar`（改变量）、`end`、`block`（直通任意原始 block）。
 
 - `id` 可省略，按数组顺序自动命名 `n1、n2…`
 - 不带 `next` 的节点顺序接到下一个
 - `speaker` 不在角色表里会自动补建角色
 - `expression` 只在角色声明过该表情时才写入
+
+### 独立变量赋值
+
+不依附选项的变量操作，编译成 Studio 的 `setver` block：
+
+```json
+{ "id": "n5", "type": "setvar", "key": "林昭好感", "op": "+=", "value": 2 }
+{ "id": "n6", "type": "setvar", "key": "hp", "op": "=", "aVar": "hp", "binOp": "-", "b": 5 }
+{ "id": "n7", "type": "setvar", "key": "称号", "op": "=", "value": "旅人" }
+```
+
+- `op` 取值 `=` `+=` `-=` `*=` `/=`；用二元式（给了 `b` 或 `bVar`）时 `op` 自动归为 `=` 并带上 `binOp`
+- 左侧：给 `value` 是字面量，给 `aVar` 是取另一个变量
+- 右侧：给 `b` 是字面量，给 `bVar` 是变量
 
 ### 变量分支（好感度）
 
@@ -212,6 +257,7 @@ gal_gen_image(
 | `imageHttpBody` | `{"prompt":"{{prompt}}","size":"{{size}}","n":{{n}}}` |
 | `imageHttpResponseType` | `json` / `binary` |
 | `imageHttpPick` | `data[0].b64_json` |
+| `imageHttpMode` | `once`（默认）或 `poll` |
 
 模板变量：`prompt` `negative` `size` `width` `height` `n` `model` `key` `baseUrl` `seed`。
 
@@ -320,7 +366,7 @@ node bin/gal-story.mjs build 第二章.json --dir ./我的gal --chapter 第二�
 # 校验
 node bin/gal-story.mjs check ./我的gal
 
-# 生图（自动挑后端：ComfyUI 在线就用它，否则用 API）
+# 生图（自动挑后端：ComfyUI 在线 → 通用 HTTP → 旧 OpenAI 兼容路径）
 node bin/gal-story.mjs image ./我的gal "1girl, silver hair, rainy platform" --kind character --template sdxl
 node bin/gal-story.mjs image ./我的gal "rainy station at night" --kind background --w 1024 --h 576 --steps 8
 
@@ -391,7 +437,21 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 
 **分支路径互相隔离。** 每条分支片段结尾写 `endChapter`，跑完即收束本章，不会因为片段顺序执行串到别的分支。
 
-**合流点共享片段。** 多个选项指向同一个节点时，它们指向**同一个片段**——后续内容只生成一份。这个片段名会被标成 `合流_<节点id>`，编译结果里的 `stats.merged` 记下合流次数。上限仍是 20000 个 block，但不再因为复制而轻易触顶。
+**合流分两种情况。**
+
+选项直接指向同一节点时，它们共享**同一个片段**，后续内容只生成一份，片段名标成 `合流_<节点id>`，`stats.merged` 记次数。
+
+半路汇合（`A→n10→n11` 与 `B→n20→n11` 在 n11 汇合）用 `callFragment`——Studio 的 gosub 指令，跑完子流程回到调用点之后继续。合流点会被预扫描入度识别出来，切成**独立片段**：
+
+```
+分支A → [左边台词, callFragment(合流_n11), endChapter]
+分支B → [右边台词, callFragment(合流_n11), endChapter]
+合流_n11 → [汇合点, ...]        内容只有一份，且不带 endChapter（否则回不来）
+```
+
+预扫描是必需的：一个节点可能因为数组顺序连接而意外成为合流点，只靠跳转来源判断会漏。
+
+**为什么合流片段不能有 endChapter。** 被 `callFragment` 调用的片段如果以 `endChapter` 结尾，调用方就回不去了——所以这类片段由编译器统一跳过收束，其余片段才补 `endChapter`。
 
 ## 边界
 
@@ -402,16 +462,21 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 ## 测试
 
 ```bash
-node test/smoke.mjs               # 107 条：剧情树编译、变量分支、工程读写、校验、会话读取、资源清单、章节草稿、分镜
-node test/api-mock.mjs            #  20 条：本地 mock 端点验证生图 API 路径（不需要真 key）
-node test/config.mjs              #  21 条：Config 结构与字段投影
+node test/smoke.mjs           # 120 条：剧情树编译、分支合流、变量、工程读写、校验、会话读取、资源清单、草稿、分镜
+node test/api-mock.mjs        #  20 条：OpenAI 兼容路径的 mock 端点
+node test/config.mjs          #  34 条：Config 二十项的结构、默认值与 volatile 标记
+node test/http-provider.mjs   #  16 条：通用 HTTP 执行器——once / poll / 模板渲染 / 取图判定 / 报错
+```
+
+需要手工喂参数的一次性工具（不在回归里）：
+
+```bash
 node test/format-audit.mjs <Studio保存过的工程> <生成的工程>   # 字段级对照
 node test/regen-demo.mjs <目标目录>                           # 重新生成演示工程
 node test/imagegen.mjs probe                                  # 探测 ComfyUI
-node test/imagegen.mjs gen <工程目录> "<prompt>" --kind character --template sdxl
 ```
 
-合计 148 条断言。
+合计 190 条断言，全部不依赖真实 API。
 
 ## 许可
 
