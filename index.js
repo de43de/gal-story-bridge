@@ -40,8 +40,8 @@ import {
 } from './lib/imagegen.js'
 
 export const name = 'gal-story-bridge'
-/** tools 是硬依赖；settings 只用来注册设置页策略，缺席时插件照常工作 */
-export const inject = { required: ['tools'], optional: ['settings'] }
+/** tools 与 settings 都是硬依赖：settings 用来把 Config 注册进设置系统（客户端才读得到） */
+export const inject = ['tools', 'settings']
 
 /**
  * 找装着 schemastery 的 profile 目录。
@@ -125,6 +125,9 @@ const DEFAULT_CONFIG = {
   timeoutMs: 300000,
 }
 
+/** apply 期间记录设置系统注册的结果，供 gal_settings_probe 诊断 */
+const settingsStatus = { visible: false, configured: false, error: null }
+
 /** 设置优先，其次环境变量，最后内置默认 */
 function resolveConfig(config) {
   const merged = { ...DEFAULT_CONFIG }
@@ -178,18 +181,20 @@ function clip(value, limit) {
 export function apply(ctx, rawConfig = {}) {
   const settings = resolveConfig(rawConfig)
 
-  // 让本实例的 Config 进入 DSH 的 settings 系统，client 端 settings.describe() 才看得到它，
-  // 「设置 → Gal 创作」那一页才有数据可渲染。
+  // 把本实例的 Config 注册进 DSH 的设置系统，client 端 settings.describe() 才看得到它。
   const settingsService = ctx.settings
+  settingsStatus.visible = Boolean(settingsService)
   if (settingsService && typeof settingsService.configure === 'function') {
     try {
       const dispose = settingsService.configure({ auto: true })
       ctx.effect(() => dispose, 'gal-story-bridge: settings page policy')
+      settingsStatus.configured = true
     } catch (error) {
-      console.warn('[gal-story-bridge] settings.configure 失败：', error?.message ?? error)
+      settingsStatus.error = error?.message ?? String(error)
+      console.warn('[gal-story-bridge] settings.configure 失败：', settingsStatus.error)
     }
   } else {
-    console.warn('[gal-story-bridge] settings 服务不可见，设置页不会出现在设置面板里')
+    settingsStatus.error = 'settings 服务不可见'
   }
 
   ctx.tools.register({
@@ -876,7 +881,7 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args) {
       const service = ctx.settings
       if (!service) {
-        return JSON.stringify({ ok: false, reason: 'settings 服务未注入（inject.optional 未生效）' }, null, 2)
+        return JSON.stringify({ ok: false, reason: 'settings 服务不可见（inject 未生效）' }, null, 2)
       }
       let descriptors = []
       try {
@@ -894,9 +899,19 @@ export function apply(ctx, rawConfig = {}) {
       const mine = rows.filter((row) => /gal-story-bridge/u.test(row.ns))
       const payload = {
         ok: true,
+        registration: { ...settingsStatus },
         config: {
           defined: Boolean(Config),
-          fields: Config && Config.shape ? Object.keys(Config.shape) : [],
+          fields: (() => {
+            if (!Config || typeof Config.toJSON !== 'function') return []
+            try {
+              const raw = Config.toJSON()
+              const root = raw?.refs?.[raw?.uid]
+              return Object.keys(root?.dict ?? {})
+            } catch {
+              return []
+            }
+          })(),
         },
         total: rows.length,
         allNamespaces: rows.map((row) => row.ns),
