@@ -1,0 +1,191 @@
+window.__ModuleLoader__.load({
+  id: '@local/gal-story-bridge',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    const VIEW = 'conversation.view'
+    const VIEW_ID = 'gal-story-config'
+    const NS = 'gal-story-bridge'
+
+    /** 与 Host 侧 Config 一一对应；顺序即表单顺序 */
+    const FIELDS = [
+      { key: 'comfyUrl', label: 'ComfyUI 地址', type: 'text', placeholder: 'http://127.0.0.1:8188' },
+      { key: 'comfyTemplate', label: '工作流模板', type: 'select', options: [['sdxl', 'sdxl（832×1216，28 步）'], ['zimage', 'zimage（1024×1024，8 步）']] },
+      { key: 'comfyCheckpoint', label: 'Checkpoint 文件名', type: 'text', placeholder: '留空则用模板默认' },
+      { key: 'imageApiBaseUrl', label: '生图 API 基址', type: 'text', placeholder: 'https://api.example.com/v1' },
+      { key: 'imageApiKey', label: '生图 API 密钥', type: 'secret', placeholder: '留空则不修改' },
+      { key: 'imageApiModel', label: '生图 API 模型', type: 'text', placeholder: 'gpt-image-1' },
+      { key: 'preferBackend', label: '默认后端', type: 'select', options: [['auto', '自动（先试 ComfyUI）'], ['comfyui', '本地 ComfyUI'], ['api', '生图 API']] },
+      { key: 'timeoutMs', label: '单张出图超时（毫秒）', type: 'number' },
+    ]
+
+    const CSS = `
+.gsv-page { box-sizing: border-box; height: 100%; overflow: auto; padding: 24px 28px 40px; }
+.gsv-inner { display: flex; flex-direction: column; gap: 14px; max-width: 620px; }
+.gsv-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.gsv-lede { margin: 0; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
+.gsv-row { display: flex; flex-direction: column; gap: 5px; }
+.gsv-label { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.gsv-input { box-sizing: border-box; width: 100%; padding: 7px 10px; font: inherit; font-size: 13px;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 9px; }
+.gsv-input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.gsv-actions { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.gsv-button { font: inherit; font-size: 13px; padding: 7px 16px; border-radius: 9px; cursor: pointer;
+  border: 1px solid transparent; background: var(--dsw-alias-brand-primary); color: #fff; }
+.gsv-button:disabled { opacity: 0.55; cursor: default; }
+.gsv-button.ghost { background: transparent; border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
+.gsv-status { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.gsv-status.error { color: var(--dsw-alias-state-error-primary); }
+.gsv-status.ok { color: var(--dsw-alias-state-success-primary); }
+.gsv-hint { margin: 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+`
+
+    function unwrap(result) {
+      return result && typeof result === 'object' && 'value' in result ? result.value : result
+    }
+
+    return {
+      inject: ['slots', 'remote', 'remote.settings'],
+      apply(ctx) {
+        function settingsRemote() {
+          try {
+            const settings = ctx.remote && ctx.remote.settings
+            return settings && typeof settings === 'object' ? settings : undefined
+          } catch {
+            return undefined
+          }
+        }
+
+        function Panel() {
+          const [state, setState] = React.useState({ status: 'loading', value: {}, revision: undefined, error: null })
+          const [draft, setDraft] = React.useState({})
+          const [saving, setSaving] = React.useState(false)
+          const [note, setNote] = React.useState(null)
+
+          const load = React.useCallback(async () => {
+            setState((s) => ({ ...s, status: 'loading', error: null }))
+            try {
+              const remote = settingsRemote()
+              if (!remote || typeof remote.describe !== 'function') {
+                setState({ status: 'error', value: {}, revision: undefined, error: 'remote.settings 不可用' })
+                return
+              }
+              const payload = unwrap(await remote.describe())
+              const list = Array.isArray(payload?.namespaces) ? payload.namespaces : []
+              const hit = list.find((entry) => String(entry?.ns) === NS)
+              if (!hit) {
+                setState({ status: 'missing', value: {}, revision: undefined, error: null })
+                return
+              }
+              const value = hit.value && typeof hit.value === 'object' ? hit.value : {}
+              setState({ status: 'ready', value, revision: typeof hit.revision === 'number' ? hit.revision : undefined, error: null })
+              const next = {}
+              for (const field of FIELDS) {
+                if (field.type === 'secret') continue
+                if (value[field.key] === undefined || value[field.key] === null) continue
+                next[field.key] = String(value[field.key])
+              }
+              setDraft(next)
+            } catch (error) {
+              setState({ status: 'error', value: {}, revision: undefined, error: String(error?.message ?? error) })
+            }
+          }, [])
+
+          React.useEffect(() => { void load() }, [load])
+
+          const save = async () => {
+            setSaving(true)
+            setNote(null)
+            try {
+              const remote = settingsRemote()
+              if (!remote || typeof remote.update !== 'function') throw new Error('remote.settings 不可用')
+              const patch = {}
+              for (const field of FIELDS) {
+                const raw = draft[field.key]
+                if (raw === undefined || raw === null) continue
+                const text = String(raw)
+                const before = state.value[field.key]
+                if (field.type !== 'secret' && before !== undefined && String(before) === text) continue
+                if (field.type === 'number') {
+                  const num = Number(text)
+                  if (!Number.isFinite(num)) throw new Error(`${field.label} 不是合法数字`)
+                  patch[field.key] = num
+                  continue
+                }
+                if (field.type === 'secret' && text === '') continue
+                patch[field.key] = text
+              }
+              if (Object.keys(patch).length === 0) {
+                setNote({ kind: 'ok', text: '没有改动' })
+                return
+              }
+              unwrap(await remote.update(NS, patch, state.revision))
+              setNote({ kind: 'ok', text: `已保存 ${Object.keys(patch).length} 项` })
+              await load()
+            } catch (error) {
+              setNote({ kind: 'error', text: `保存失败：${String(error?.message ?? error)}` })
+            } finally {
+              setSaving(false)
+            }
+          }
+
+          const body = []
+
+          if (state.status === 'loading') {
+            body.push(h('p', { className: 'gsv-lede', key: 'l' }, '读取配置中…'))
+          } else if (state.status === 'missing') {
+            body.push(h('p', { className: 'gsv-lede', key: 'm' }, '没有找到本插件的配置项。确认插件已启用后点重新读取。'))
+            body.push(h('div', { className: 'gsv-actions', key: 'ma' },
+              h('button', { className: 'gsv-button ghost', onClick: () => void load() }, '重新读取')))
+          } else if (state.status === 'error') {
+            body.push(h('p', { className: 'gsv-status error', key: 'e' }, `读取失败：${state.error}`))
+            body.push(h('div', { className: 'gsv-actions', key: 'ea' },
+              h('button', { className: 'gsv-button ghost', onClick: () => void load() }, '重新读取')))
+          } else {
+            body.push(h('p', { className: 'gsv-lede', key: 'lede' },
+              '生图后端与默认参数。改动直接写进当前 profile 的插件配置，优先级高于环境变量。'))
+            for (const field of FIELDS) {
+              const current = draft[field.key] === undefined ? '' : draft[field.key]
+              const control = field.type === 'select'
+                ? h('select', {
+                  className: 'gsv-input',
+                  value: current,
+                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                }, field.options.map(([value, label]) => h('option', { key: value, value }, label)))
+                : h('input', {
+                  className: 'gsv-input',
+                  type: field.type === 'number' ? 'number' : (field.type === 'secret' ? 'password' : 'text'),
+                  placeholder: field.placeholder,
+                  value: current,
+                  onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
+                })
+              body.push(h('div', { className: 'gsv-row', key: field.key },
+                h('label', { className: 'gsv-label' }, field.label),
+                control))
+            }
+            body.push(h('div', { className: 'gsv-actions', key: 'a' },
+              h('button', { className: 'gsv-button', disabled: saving, onClick: save }, saving ? '保存中…' : '保存'),
+              h('button', { className: 'gsv-button ghost', disabled: saving, onClick: () => void load() }, '重新读取'),
+              note ? h('span', { className: `gsv-status ${note.kind}` }, note.text) : null))
+          }
+
+          return h('div', { className: 'gsv-page' },
+            h('style', null, CSS),
+            h('div', { className: 'gsv-inner' },
+              h('h2', { className: 'gsv-title' }, 'Galgame 剧情桥'),
+              body,
+              h('p', { className: 'gsv-hint' }, `配置项：${NS}`)))
+        }
+
+        ctx.slots.inject(VIEW, () => ctx.slots.register({
+          name: VIEW,
+          id: VIEW_ID,
+          order: 60,
+          label: 'Gal 创作',
+        }, Panel))
+      },
+    }
+  },
+})
