@@ -38,6 +38,7 @@ import {
   apiGenerate,
   NEGATIVE_DEFAULT,
 } from './lib/imagegen.js'
+import { httpGenerate } from './lib/httpprovider.js'
 
 export const name = 'gal-story-bridge'
 /** tools 与 settings 都是硬依赖：settings 用来把 Config 注册进设置系统（客户端才读得到） */
@@ -113,11 +114,18 @@ export const Config = z
     comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址').volatile(),
     comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板').volatile(),
     comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认').volatile(),
-    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1').volatile(),
+    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.example.com/v1').volatile(),
     imageApiKey: z.string().default('').description('生图 API 密钥').volatile(),
     imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名').volatile(),
-    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端').volatile(),
+    preferBackend: z.union(['auto', 'comfyui', 'http']).default('auto').description('默认生图后端').volatile(),
     timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）').volatile(),
+    // —— 通用 HTTP 后端：不含任何厂商名字，请求形状全由这几项决定 ——
+    imageHttpMethod: z.union(['POST', 'GET', 'PUT']).default('POST').description('HTTP 方法').volatile(),
+    imageHttpPath: z.string().default('').description('拼在基址后的路径，如 /images/generations').volatile(),
+    imageHttpHeaders: z.string().default('').description('请求头 JSON 模板，如 {"Authorization":"Bearer {{key}}"}').volatile(),
+    imageHttpBody: z.string().default('').description('请求体 JSON 模板，如 {"prompt":"{{prompt}}","n":{{n}}}').volatile(),
+    imageHttpResponseType: z.union(['json', 'binary']).default('json').description('响应类型：json 按 pick 取图，binary 直接当图片').volatile(),
+    imageHttpPick: z.string().default('').description('响应取图路径，如 data[0].b64_json').volatile(),
   })
   : undefined
 
@@ -130,6 +138,12 @@ const DEFAULT_CONFIG = {
   imageApiModel: 'gpt-image-1',
   preferBackend: 'auto',
   timeoutMs: 300000,
+  imageHttpMethod: 'POST',
+  imageHttpPath: '',
+  imageHttpHeaders: '',
+  imageHttpBody: '',
+  imageHttpResponseType: 'json',
+  imageHttpPick: '',
 }
 
 /** apply 期间记录设置系统注册的结果，供 gal_settings_probe 诊断 */
@@ -592,7 +606,11 @@ export function apply(ctx, rawConfig = {}) {
       let comfy = null
       if (backend === 'auto' || backend === 'comfyui') {
         comfy = await comfyProbe(comfyUrl)
-        if (backend === 'auto') backend = comfy.online ? 'comfyui' : (api.baseUrl ? 'api' : '')
+        if (backend === 'auto') {
+          backend = comfy.online
+            ? 'comfyui'
+            : (api.baseUrl ? (String(settings.imageHttpPath ?? '').trim() ? 'http' : 'api') : '')
+        }
         if (!backend) {
           return JSON.stringify({
             error: '没有可用的生图后端',
@@ -614,15 +632,35 @@ export function apply(ctx, rawConfig = {}) {
       const errors = []
       const stamp = Date.now()
       try {
-        if (backend === 'api') {
-          const images = await apiGenerate({
-            baseUrl: api.baseUrl,
-            apiKey: api.apiKey,
-            model: api.model,
-            prompt: args.prompt,
-            count,
-            size: `${Math.round(width)}x${Math.round(height)}`,
-          })
+        if (backend === 'api' || backend === 'http') {
+          const images = backend === 'http'
+            ? await httpGenerate({
+              baseUrl: api.baseUrl,
+              apiKey: api.apiKey,
+              model: api.model,
+              prompt: args.prompt,
+              negative: args.negative,
+              count,
+              width: Math.round(width),
+              height: Math.round(height),
+              size: `${Math.round(width)}x${Math.round(height)}`,
+              seed: args.seed,
+              timeoutMs: args.timeoutMs ?? settings.timeoutMs,
+              method: settings.imageHttpMethod,
+              path: settings.imageHttpPath,
+              headers: settings.imageHttpHeaders,
+              body: settings.imageHttpBody,
+              responseType: settings.imageHttpResponseType,
+              pick: settings.imageHttpPick,
+            })
+            : await apiGenerate({
+              baseUrl: api.baseUrl,
+              apiKey: api.apiKey,
+              model: api.model,
+              prompt: args.prompt,
+              count,
+              size: `${Math.round(width)}x${Math.round(height)}`,
+            })
           let index = 0
           for (const image of images) {
             index += 1

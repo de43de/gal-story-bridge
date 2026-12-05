@@ -13,12 +13,12 @@ DeepSeek Harness 插件 + 独立 CLI，两者共用同一套 `lib/`。
 在 DSH 的 **插件 → Discover** 里添加索引：
 
 ```
-https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v0.8.0/market/index.json
+https://cdn.jsdelivr.net/gh/de43de/gal-story-bridge@v1.0.0/market/index.json
 ```
 
 三种 ref 写法：
 
-- `@v0.8.0` — 版本固定，内容不可变（推荐）
+- `@v1.0.0` — 版本固定，内容不可变（推荐）
 - `@main` — 跟随最新，但 jsDelivr 对分支有约 12 小时缓存
 - `@<commit>` — 7 位 commit sha，刚发布就想拿到最新版时用它
 
@@ -198,6 +198,29 @@ gal_gen_image(
 
 生成完直接写进 `assets/characters/`，登记进 `assets/.manifest.json`，Studio 里立刻可选。
 
+### 三个后端
+
+**ComfyUI** — 默认 `http://127.0.0.1:8188`。任何 API 格式的 workflow 都能改。
+
+**通用 HTTP** — 代码里不含任何厂商名字，请求形状全由配置决定：
+
+| 配置项 | 例子 |
+|---|---|
+| `imageHttpMethod` | `POST` |
+| `imageHttpPath` | `/v1/images/generations` |
+| `imageHttpHeaders` | `{"Authorization":"Bearer {{key}}"}` |
+| `imageHttpBody` | `{"prompt":"{{prompt}}","size":"{{size}}","n":{{n}}}` |
+| `imageHttpResponseType` | `json` / `binary` |
+| `imageHttpPick` | `data[0].b64_json` |
+
+模板变量：`prompt` `negative` `size` `width` `height` `n` `model` `key` `baseUrl` `seed`。
+
+`responseType: json` 时按 `pick` 取值，取到的字符串自动判断成图源：`https://…` 下载、`data:image/…` 去头解码、纯 base64 直接解码。`responseType: binary` 直接拿响应体当图片。
+
+**OpenAI 兼容（旧）** — 不填 `imageHttpPath` 时沿用这条路，等价于 `path=/v1/images/generations` + `pick=data[0].b64_json`。
+
+`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageHttpPath` 走通用 HTTP → 只剩基址走旧路径**。
+
 ### 两个模板
 
 | template | 默认尺寸 | 步数 |
@@ -206,20 +229,6 @@ gal_gen_image(
 | `zimage` | 1024×1024 | 8 |
 
 模板是通用的 SDXL / 蒸馏模型工作流，checkpoint 用 Config 里的 `comfyCheckpoint` 指定，留空则用模板自带的名字。
-
-### 两个后端
-
-**ComfyUI** — 默认 `http://127.0.0.1:8188`。任何 API 格式的 workflow 都能改。
-
-**生图 API** — 任意 OpenAI 兼容的 `images/generations`，`b64_json` 和 `url` 两种返回都支持。地址拼接会自己判断版本段：
-
-| 你填的 base | 实际请求 |
-|---|---|
-| `https://api.example.com` | `…/v1/images/generations` |
-| `https://api.example.com/v1` | `…/v1/images/generations`（不会重复） |
-| `https://api.example.com/openai/v1` | `…/openai/v1/images/generations` |
-
-`backend: "auto"` 会先探 ComfyUI，在线就用它，否则落到 API。每次调用也能传 `apiBaseUrl` / `apiKey` / `apiModel` 临时覆盖。
 
 密钥写在 Config 里会存进 profile 的配置层。不想落盘就用环境变量：
 

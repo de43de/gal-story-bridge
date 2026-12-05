@@ -1,0 +1,138 @@
+/**
+ * 通用 HTTP 生图执行器：用本地 mock server 验证请求形状与取图逻辑。
+ * 不依赖任何真实 API。
+ *
+ *   node test/http-provider.mjs
+ */
+import { createServer } from 'node:http'
+import { httpGenerate } from '../lib/httpprovider.js'
+
+let failed = 0
+const check = (label, ok, detail = '') => {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`)
+  if (!ok) failed += 1
+}
+
+// 真实的 1×1 PNG，base64 足够长，不会被 resolveImageSource 的短串保护挡掉
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000002000100ffff03000006000557bfabd40000000049454e44ae426082', 'hex')
+const seen = { requests: [] }
+
+const server = createServer((req, res) => {
+  const chunks = []
+  req.on('data', (chunk) => chunks.push(chunk))
+  req.on('end', () => {
+    const body = Buffer.concat(chunks).toString('utf8')
+    seen.requests.push({ url: req.url, method: req.method, headers: req.headers, body })
+
+    if (req.url === '/json-b64') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ data: [{ b64_json: PNG.toString('base64') }] }))
+      return
+    }
+    if (req.url === '/json-url') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ artifacts: [{ url: `http://127.0.0.1:${port}/image.png` }] }))
+      return
+    }
+    if (req.url === '/image.png') {
+      res.writeHead(200, { 'content-type': 'image/png' })
+      res.end(PNG)
+      return
+    }
+    if (req.url === '/binary') {
+      res.writeHead(200, { 'content-type': 'image/png' })
+      res.end(PNG)
+      return
+    }
+    if (req.url === '/empty') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true }))
+      return
+    }
+    res.writeHead(404, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ error: 'nope' }))
+  })
+})
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+const port = server.address().port
+const base = `http://127.0.0.1:${port}`
+
+console.log('[1] JSON + b64_json')
+const r1 = await httpGenerate({
+  baseUrl: base,
+  prompt: '一只猫',
+  apiKey: 'sk-test',
+  model: 'm1',
+  count: 1,
+  width: 512,
+  height: 768,
+  path: '/json-b64',
+  headers: '{"Authorization":"Bearer {{key}}","X-Model":"{{model}}"}',
+  body: '{"prompt":"{{prompt}}","size":"{{size}}","n":"{{n}}"}',
+  pick: 'data[0].b64_json',
+})
+check('返回一张图', r1.length === 1, String(r1.length))
+check('字节与 mock 一致', r1[0].buffer.equals(PNG), r1[0].buffer.length + 'B')
+const req1 = seen.requests.at(-1)
+check('路径正确', req1.url === '/json-b64', req1.url)
+check('header 模板生效', req1.headers.authorization === 'Bearer sk-test' && req1.headers['x-model'] === 'm1', JSON.stringify(req1.headers))
+const body1 = JSON.parse(req1.body)
+check('body 模板渲染（size 由 width×height 推出）', body1.prompt === '一只猫' && body1.size === '512x768' && String(body1.n) === '1', req1.body)
+
+console.log('\n[2] JSON + url（需要二次下载）')
+const r2 = await httpGenerate({
+  baseUrl: base,
+  prompt: 'x',
+  count: 1,
+  path: '/json-url',
+  body: '{"prompt":"{{prompt}}"}',
+  pick: 'artifacts[0].url',
+})
+check('跟着 url 下载到图', r2.length === 1 && r2[0].buffer.equals(PNG), r2.length + ' 张')
+check('文件名带 png 扩展', /\.png$/u.test(r2[0].filename), r2[0].filename)
+
+console.log('\n[3] binary 响应')
+const r3 = await httpGenerate({
+  baseUrl: base,
+  prompt: 'x',
+  count: 1,
+  path: '/binary',
+  responseType: 'binary',
+})
+check('二进制直接当图', r3.length === 1 && r3[0].buffer.equals(PNG), r3[0].buffer.length + 'B')
+
+console.log('\n[4] 没用 header 模板时回落到 Bearer')
+seen.requests.length = 0
+await httpGenerate({
+  baseUrl: base,
+  prompt: 'x',
+  apiKey: 'sk-fallback',
+  count: 1,
+  path: '/json-b64',
+  pick: 'data[0].b64_json',
+})
+check('自动加 Authorization', seen.requests.at(-1).headers.authorization === 'Bearer sk-fallback', JSON.stringify(seen.requests.at(-1).headers))
+
+console.log('\n[5] 取不到图时给出可操作报错')
+let threw = null
+try {
+  await httpGenerate({ baseUrl: base, prompt: 'x', count: 1, path: '/empty', pick: 'data[0].b64_json' })
+} catch (error) {
+  threw = error.message
+}
+check('抛错', typeof threw === 'string', String(threw))
+check('报错里带 pick 与实际字段', /pick/u.test(threw ?? '') && /ok/u.test(threw ?? ''), String(threw).slice(0, 80))
+
+console.log('\n[6] 缺基址时报错')
+let threw2 = null
+try {
+  await httpGenerate({ baseUrl: '', prompt: 'x', path: '/json-b64' })
+} catch (error) {
+  threw2 = error.message
+}
+check('缺基址抛错', typeof threw2 === 'string' && /基址/u.test(threw2), String(threw2).slice(0, 60))
+
+server.close()
+console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)
+process.exit(failed === 0 ? 0 : 1)

@@ -37,8 +37,8 @@ if (raw) {
   const names = Object.keys(dict)
   console.log('  字段:', names.join(', '))
   check('根是 object', root?.type === 'object', String(root?.type))
-  check('八个字段齐全', names.length === 8, String(names.length))
-  for (const key of ['comfyUrl', 'comfyTemplate', 'comfyCheckpoint', 'imageApiBaseUrl', 'imageApiKey', 'imageApiModel', 'preferBackend', 'timeoutMs']) {
+  check('字段齐全（14 项）', names.length === 14, String(names.length))
+  for (const key of ['comfyUrl', 'comfyTemplate', 'comfyCheckpoint', 'imageApiBaseUrl', 'imageApiKey', 'imageApiModel', 'preferBackend', 'timeoutMs', 'imageHttpMethod', 'imageHttpPath', 'imageHttpHeaders', 'imageHttpBody', 'imageHttpResponseType', 'imageHttpPick']) {
     check(`含 ${key}`, names.includes(key))
   }
   const comfy = raw.refs?.[dict.comfyUrl]
@@ -50,7 +50,7 @@ if (raw) {
   check('timeoutMs 默认 300000', timeout?.meta?.default === 300000, JSON.stringify(timeout?.meta?.default))
   // DSH 的 settings.describe() 只保留 volatile 字段；一个都没有时整个 entry 会被跳过
   const volatileFlags = Object.values(dict).map((id) => raw.refs?.[id]?.meta?.volatile === true)
-  check('每个字段都声明了 volatile', volatileFlags.length === 8 && volatileFlags.every(Boolean),
+  check('每个字段都声明了 volatile', volatileFlags.length === 14 && volatileFlags.every(Boolean),
     volatileFlags.map((v) => (v ? 'v' : '-')).join(''))
 }
 
