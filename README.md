@@ -217,12 +217,13 @@ gal_gen_image(
 
 `responseType: json` 时按 `pick` 取值，取到的字符串自动判断成图源：`https://…` 下载、`data:image/…` 去头解码、纯 base64 直接解码。`responseType: binary` 直接拿响应体当图片。
 
-**本地不必是 ComfyUI。** 只要它走 HTTP，就是配几行的事：
+**本地不必是 ComfyUI，ComfyUI 也不特殊。** 两者走同一套机制，区别只在配置：
 
 <details>
-<summary>SD WebUI（127.0.0.1:7860）</summary>
+<summary>SD WebUI（127.0.0.1:7860）— once 模式</summary>
 
 ```
+imageHttpMode          once
 imageApiBaseUrl        http://127.0.0.1:7860
 imageHttpPath          /sdapi/v1/txt2img
 imageHttpHeaders       （留空）
@@ -233,9 +234,28 @@ imageHttpPick          images[0]
 </details>
 
 <details>
-<summary>OpenAI 兼容 / 中转站</summary>
+<summary>ComfyUI（127.0.0.1:8188）— poll 模式</summary>
 
 ```
+imageHttpMode          poll
+imageApiBaseUrl        http://127.0.0.1:8188
+imageHttpPath          /prompt
+imageHttpBody          {"prompt": {……工作流 JSON，文本节点里写 {{prompt}} ……}}
+imageHttpResponsePick  prompt_id
+imageHttpPollPath      /history/{{id}}
+imageHttpPollInterval  800
+imageHttpImagePick     {{id}}.outputs.*.images[0]
+imageHttpImagePath     /view?filename={{filename}}&subfolder={{subfolder}}&type={{type}}
+```
+
+`imageHttpImagePick` 里的 `*` 是通配：ComfyUI 把结果按节点 id 摊在 `outputs` 下，通配会把每个节点的 `images[0]` 收集起来。
+</details>
+
+<details>
+<summary>OpenAI 兼容 / 中转站 — once 模式</summary>
+
+```
+imageHttpMode          once
 imageApiBaseUrl        https://api.example.com/v1
 imageHttpPath          /images/generations
 imageHttpHeaders       {"Authorization":"Bearer {{key}}"}
@@ -246,21 +266,26 @@ imageHttpPick          data[0].b64_json
 </details>
 
 <details>
-<summary>直接返回图片字节的服务</summary>
+<summary>直接返回图片字节 — once 模式</summary>
 
 ```
+imageHttpMode          once
 imageApiBaseUrl        https://api.example.com
 imageHttpPath          /generate
 imageHttpHeaders       {"Authorization":"Bearer {{key}}"}
 imageHttpBody          {"prompt":"{{prompt}}"}
 imageHttpResponseType  binary
-imageHttpPick          （忽略）
 ```
 </details>
 
-**OpenAI 兼容（旧）** — 不填 `imageHttpPath` 时沿用这条路，等价于 `path=/v1/images/generations` + `pick=data[0].b64_json`。
+`imageHttpMode` 只有两种：
 
-`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageApiBaseUrl` + `imageHttpPath` 走通用 HTTP → 只填基址走旧路径**。
+- **`once`** — 一次请求直接拿到图（SD WebUI、OpenAI 兼容、各种中转）
+- **`poll`** — 先提交拿任务 id，再轮询取结果（ComfyUI 这类）
+
+两条都在 `lib/httpprovider.js` 里，`generateImages()` 按 mode 分派。
+
+`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageApiBaseUrl` + `imageHttpPath` 走通用 HTTP → 只填基址走旧的 OpenAI 兼容路径**。
 
 ### 两个模板
 

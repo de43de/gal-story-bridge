@@ -5,7 +5,7 @@
  *   node test/http-provider.mjs
  */
 import { createServer } from 'node:http'
-import { httpGenerate } from '../lib/httpprovider.js'
+import { httpGenerate, httpPollGenerate } from '../lib/httpprovider.js'
 
 let failed = 0
 const check = (label, ok, detail = '') => {
@@ -40,6 +40,36 @@ const server = createServer((req, res) => {
       return
     }
     if (req.url === '/binary') {
+      res.writeHead(200, { 'content-type': 'image/png' })
+      res.end(PNG)
+      return
+    }
+    // poll 模式：提交 → 轮询 → 取图
+    if (req.url === '/prompt') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ prompt_id: 'task-1', number: 1 }))
+      return
+    }
+    if (req.url.startsWith('/history/')) {
+      seen.polls = (seen.polls ?? 0) + 1
+      if (seen.polls < 3) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{}')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        'task-1': {
+          status: { completed: true },
+          outputs: {
+            9: { images: [{ filename: 'a.png', subfolder: '', type: 'output' }] },
+            12: { images: [{ filename: 'b.png', subfolder: '', type: 'output' }] },
+          },
+        },
+      }))
+      return
+    }
+    if (req.url.startsWith('/view')) {
       res.writeHead(200, { 'content-type': 'image/png' })
       res.end(PNG)
       return
@@ -132,6 +162,27 @@ try {
   threw2 = error.message
 }
 check('缺基址抛错', typeof threw2 === 'string' && /基址/u.test(threw2), String(threw2).slice(0, 60))
+
+console.log('\n[7] poll 模式（提交 + 轮询，ComfyUI 这类）')
+const r7 = await httpPollGenerate({
+  baseUrl: base,
+  prompt: '猫',
+  count: 2,
+  method: 'POST',
+  path: '/prompt',
+  body: '{"prompt":{"3":{"class_type":"KSampler","inputs":{"text":"{{prompt}}"}}}}',
+  responsePick: 'prompt_id',
+  pollPath: '/history/{{id}}',
+  pollInterval: 50,
+  imagePick: '{{id}}.outputs.*.images[0]',
+  imagePath: '/view?filename={{filename}}&subfolder={{subfolder}}&type={{type}}',
+  timeoutMs: 10000,
+})
+check('轮询到结果后取到 2 张', r7.length === 2, String(r7.length))
+check('图片字节正确', r7.every((item) => item.buffer.equals(PNG)), '')
+check('确实发生了多轮轮询', (seen.polls ?? 0) >= 3, String(seen.polls))
+const submitReq = seen.requests.find((r) => r.url === '/prompt')
+check('提交请求体渲染了模板', submitReq && submitReq.body.includes('猫'), submitReq?.body?.slice(0, 60))
 
 server.close()
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)

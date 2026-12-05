@@ -38,7 +38,7 @@ import {
   apiGenerate,
   NEGATIVE_DEFAULT,
 } from './lib/imagegen.js'
-import { httpGenerate, httpProbe } from './lib/httpprovider.js'
+import { generateImages, httpProbe } from './lib/httpprovider.js'
 
 export const name = 'gal-story-bridge'
 /** tools 与 settings 都是硬依赖：settings 用来把 Config 注册进设置系统（客户端才读得到） */
@@ -120,12 +120,18 @@ export const Config = z
     preferBackend: z.union(['auto', 'comfyui', 'http']).default('auto').description('默认生图后端').volatile(),
     timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）').volatile(),
     // —— 通用 HTTP 后端：不含任何厂商名字，请求形状全由这几项决定 ——
+    imageHttpMode: z.union(['once', 'poll']).default('once').description('once = 一次请求直接返回图；poll = 先提交拿 id 再轮询取结果（ComfyUI 这类）').volatile(),
     imageHttpMethod: z.union(['POST', 'GET', 'PUT']).default('POST').description('HTTP 方法').volatile(),
-    imageHttpPath: z.string().default('').description('拼在基址后的路径，如 /images/generations').volatile(),
+    imageHttpPath: z.string().default('').description('提交路径，如 /images/generations 或 /prompt').volatile(),
     imageHttpHeaders: z.string().default('').description('请求头 JSON 模板，如 {"Authorization":"Bearer {{key}}"}').volatile(),
     imageHttpBody: z.string().default('').description('请求体 JSON 模板，如 {"prompt":"{{prompt}}","n":{{n}}}').volatile(),
     imageHttpResponseType: z.union(['json', 'binary']).default('json').description('响应类型：json 按 pick 取图，binary 直接当图片').volatile(),
-    imageHttpPick: z.string().default('').description('响应取图路径，如 data[0].b64_json').volatile(),
+    imageHttpPick: z.string().default('').description('once 模式的取图路径，如 data[0].b64_json').volatile(),
+    imageHttpResponsePick: z.string().default('').description('poll 模式：从提交响应里取任务 id 的路径，如 prompt_id').volatile(),
+    imageHttpPollPath: z.string().default('').description('poll 模式：轮询路径，如 /history/{{id}}').volatile(),
+    imageHttpPollInterval: z.natural().default(800).description('poll 模式：轮询间隔（毫秒）').volatile(),
+    imageHttpImagePick: z.string().default('').description('poll 模式：从轮询结果取图条目，如 {{id}}.outputs.*.images[0]').volatile(),
+    imageHttpImagePath: z.string().default('').description('poll 模式：由图条目拼下载地址，如 /view?filename={{filename}}&subfolder={{subfolder}}&type={{type}}').volatile(),
   })
   : undefined
 
@@ -138,12 +144,18 @@ const DEFAULT_CONFIG = {
   imageApiModel: 'gpt-image-1',
   preferBackend: 'auto',
   timeoutMs: 300000,
+  imageHttpMode: 'once',
   imageHttpMethod: 'POST',
   imageHttpPath: '',
   imageHttpHeaders: '',
   imageHttpBody: '',
   imageHttpResponseType: 'json',
   imageHttpPick: '',
+  imageHttpResponsePick: '',
+  imageHttpPollPath: '',
+  imageHttpPollInterval: 800,
+  imageHttpImagePick: '',
+  imageHttpImagePath: '',
 }
 
 /** apply 期间记录设置系统注册的结果，供 gal_settings_probe 诊断 */
@@ -650,7 +662,8 @@ export function apply(ctx, rawConfig = {}) {
       try {
         if (backend === 'api' || backend === 'http') {
           const images = backend === 'http'
-            ? await httpGenerate({
+            ? await generateImages({
+              mode: settings.imageHttpMode,
               baseUrl: api.baseUrl,
               apiKey: api.apiKey,
               model: api.model,
@@ -668,6 +681,11 @@ export function apply(ctx, rawConfig = {}) {
               body: settings.imageHttpBody,
               responseType: settings.imageHttpResponseType,
               pick: settings.imageHttpPick,
+              responsePick: settings.imageHttpResponsePick,
+              pollPath: settings.imageHttpPollPath,
+              pollInterval: settings.imageHttpPollInterval,
+              imagePick: settings.imageHttpImagePick,
+              imagePath: settings.imageHttpImagePath,
             })
             : await apiGenerate({
               baseUrl: api.baseUrl,
