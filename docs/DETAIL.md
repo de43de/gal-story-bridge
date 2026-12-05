@@ -130,7 +130,7 @@
 
 配置优先级：**DSH 设置面板 → 环境变量 → 内置默认**。
 
-设置面板在 **Settings → Plugins → Galgame 剧情桥**，字段：`comfyUrl`、`comfyTemplate`、`comfyCheckpoint`、`imageApiBaseUrl`、`imageApiKey`、`imageApiModel`、`preferBackend`、`timeoutMs`。
+设置面板在 **Settings → Plugins → Galgame 剧情桥**，字段：`comfyUrl`、`comfyTemplate`、`comfyCheckpoint`、`imageApiBaseUrl`、`imageApiKey`、`imageApiModel`、`preferBackend`、`timeoutMs`，以及通用 HTTP 后端的 `imageHttpMode`、`imageHttpMethod`、`imageHttpPath`、`imageHttpHeaders`、`imageHttpBody`、`imageHttpResponseType`、`imageHttpPick`、`imageHttpResponsePick`、`imageHttpPollPath`、`imageHttpPollInterval`、`imageHttpImagePick`、`imageHttpImagePath`，共二十项。
 
 环境变量：`GAL_IMAGE_API_BASE` / `GAL_IMAGE_API_KEY` / `GAL_IMAGE_API_MODEL`（回退 `OPENAI_BASE_URL` / `OPENAI_API_KEY`）、`COMFYUI_URL`。
 
@@ -140,11 +140,13 @@
 
 两个入口，改的是同一份配置：会话头部的「Gal 创作」tab（和「对话」「上下文」并排），以及插件详情页的 Config 表单。
 
-八项配置：ComfyUI 地址、工作流模板、checkpoint 文件名、生图 API 基址 / 密钥 / 模型、默认后端、单张超时。
+二十项配置：ComfyUI 地址 / 工作流模板 / checkpoint 文件名，生图 API 基址 / 密钥 / 模型 / 默认后端 / 单张超时，以及通用 HTTP 后端的七项请求形状与五项轮询参数。
 
 优先级是工具参数 → Config 表单 → 环境变量 → 默认值。
 
-插件用 `@deepseek-ai/schemastery` 声明这八项，DSH 据此在插件详情里生成表单并校验取值。这里踩过一次坑：用 zod 声明的 Config 会被判 `unsupported`，结果是整个插件行不激活、全部工具消失——Config 的格式是插件加载的硬门槛。
+插件的每条出图请求都带超时：`timeoutMs` 对 ComfyUI 专用路径、通用 HTTP 路径、OpenAI 兼容路径一视同仁，后端卡住不会把工具调用一起挂死。轮询（poll）模式下，`404/408/425/429` 视为「还没好」继续等，其余 4xx 直接判错并提示检查 `imageHttpPollPath`——路径填错不该表现成「轮询超时」。连续 8 次拿不到可用响应同样提前收手。
+
+插件用 `@deepseek-ai/schemastery` 声明这二十项，DSH 据此在插件详情里生成表单并校验取值。这里踩过一次坑：用 zod 声明的 Config 会被判 `unsupported`，结果是整个插件行不激活、全部工具消失——Config 的格式是插件加载的硬门槛。
 
 ## 章节草稿：聊够了直接成章
 

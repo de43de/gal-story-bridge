@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * 插件清单自检：确认 dsh.client 有 ./client 导出、bundle patch 与入口文件都存在。
  *
@@ -6,9 +7,6 @@
  *
  * 用法: node tools/check-plugin-manifest.mjs <插件目录>
  */
-#!/usr/bin/env node
-// DSH 插件清单自检：在安装/启用前抓出会导致宿主启动失败的清单缺陷。
-// 用法: node check-plugin-manifest.mjs <插件目录>
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 

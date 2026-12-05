@@ -16,6 +16,13 @@ jobs:
         with:
           node-version: '20'
 
+      # 语法门禁：shebang 位置错、少个括号这类整文件坏掉的问题，先于测试暴露
+      - name: 全部源码语法检查
+        run: |
+          for f in index.js client.js lib/*.js tools/*.mjs test/*.mjs bin/*.mjs presets/gal/index.js; do
+            node --check "$f" || exit 1
+          done
+
       # 这三个都不依赖 DSH 运行时，也不碰网络
       - name: 剧情树编译 / 草稿 / 分镜
         run: node test/smoke.mjs
@@ -29,3 +36,7 @@ jobs:
       # Config 需要 profile 里的 schemastery；CI 没有，脚本会自行跳过
       - name: Config 结构
         run: node test/config.mjs
+
+      # 装前自检脚本自身也要能跑起来（shebang 必须在第 1 行，否则 node 直接语法错）
+      - name: 清单自检脚本可执行
+        run: node tools/check-plugin-manifest.mjs .

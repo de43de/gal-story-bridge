@@ -80,13 +80,20 @@ window.__ModuleLoader__.load({
         }
 
         function Panel(props) {
-          // slot 把会话级 hook 当 props 传进来。读不到 preset 时放行，
-          // 免得因为 hook 名字变化把整个页签锁死。
-          const useSession = props && typeof props.useSession === 'function' ? props.useSession : null
-          const preset = useSession
-            ? useSession((snapshot) => (snapshot && (snapshot.agentPreset ?? snapshot.agent_preset)) ?? null)
-            : null
-          const isGalMode = useSession === null ? true : preset === 'gal'
+          // 会话用的是哪个 preset，只能从 sessions store 的投影读：
+          //   useSessions(s => s.byId[sessionId].projectionValues.agentPreset)
+          // SessionSnapshot（useSession）里没有 preset 字段——之前按 agentPreset / agent_preset
+          // 去 useSession 里取，永远拿到 undefined，于是本会话被判成「不是 gal」，
+          // 页签一直显示引导页。读不到能力时放行，免得宿主 hook 改名把页签锁死。
+          const useSessions = props && typeof props.useSessions === 'function' ? props.useSessions : null
+          const sessionId = props ? props.sessionId : undefined
+          const preset = useSessions && sessionId !== undefined && sessionId !== null
+            ? useSessions((state) => {
+              const value = state?.byId?.[sessionId]?.projectionValues?.agentPreset
+              return typeof value === 'string' ? value : undefined
+            })
+            : undefined
+          const isGalMode = preset === undefined ? true : preset === 'gal'
 
           const [state, setState] = React.useState({ status: 'loading', value: {}, revision: undefined, error: null })
           const [draft, setDraft] = React.useState({})
@@ -121,7 +128,9 @@ window.__ModuleLoader__.load({
             } catch (error) {
               setState({ status: 'error', value: {}, revision: undefined, error: String(error?.message ?? error) })
             }
-          }, [])
+            // 依赖 isGalMode：它从 false 变 true（会话中途换到 gal 预设）时必须重新读一次，
+            // 否则 effect 因为 load 的引用没变而不重跑，页签会永远停在「读取配置中…」。
+          }, [isGalMode])
 
           React.useEffect(() => { void load() }, [load])
 
@@ -170,7 +179,7 @@ window.__ModuleLoader__.load({
                 h('h2', { className: 'gsv-title' }, 'Galgame 剧情桥'),
                 h('p', { className: 'gsv-lede' },
                   '这个页签只在「Gal 创作」预设下可用。新建会话时在预设里选它，就能在这里配置生图后端。'),
-                h('p', { className: 'gsv-hint' }, `当前预设：${preset === null || preset === undefined ? '（读取不到）' : preset}`)))
+                h('p', { className: 'gsv-hint' }, `当前预设：${preset === undefined ? '（读取不到）' : preset}`)))
           }
 
           if (state.status === 'loading') {
@@ -193,6 +202,12 @@ window.__ModuleLoader__.load({
                 body.push(h('h3', { className: 'gsv-section', key: `sec-${lastSection}` }, lastSection))
               }
               const current = draft[field.key] === undefined ? '' : draft[field.key]
+              // 密钥类字段永远不回显原值，但至少要能看出「到底设过没有」
+              const stored = state.value[field.key]
+              const hasStoredSecret = stored !== undefined && stored !== null && String(stored) !== ''
+              const placeholder = field.type === 'secret'
+                ? (hasStoredSecret ? '已设置（留空则保持原值）' : '未设置')
+                : field.placeholder
               const control = field.type === 'select'
                 ? h('select', {
                   className: 'gsv-input',
@@ -202,7 +217,7 @@ window.__ModuleLoader__.load({
                 : h('input', {
                   className: 'gsv-input',
                   type: field.type === 'number' ? 'number' : (field.type === 'secret' ? 'password' : 'text'),
-                  placeholder: field.placeholder,
+                  placeholder,
                   value: current,
                   onChange: (event) => setDraft((d) => ({ ...d, [field.key]: event.target.value })),
                 })

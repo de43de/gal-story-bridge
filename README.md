@@ -561,8 +561,10 @@ gal_chapter_finalize(projectDir="…", chapterName="第一话", storyboard=true)
 node test/smoke.mjs           # 120 条：剧情树编译、分支合流、变量、工程读写、校验、会话读取、资源清单、草稿、分镜
 node test/api-mock.mjs        #  20 条：OpenAI 兼容路径的 mock 端点
 node test/config.mjs          #  34 条：Config 二十项的结构、默认值与 volatile 标记
-node test/http-provider.mjs   #  16 条：通用 HTTP 执行器——once / poll / 模板渲染 / 取图判定 / 报错
+node test/http-provider.mjs   #  21 条：通用 HTTP 执行器——once / poll / 模板渲染 / 取图判定 / 报错 / 轮询失败策略
 ```
+
+也可以用 `npm test` 一次跑完四套；`npm run check` 跑装前清单自检。
 
 需要手工喂参数的一次性工具（不在回归里）：
 
@@ -572,7 +574,7 @@ node test/regen-demo.mjs <目标目录>                           # 重新生成
 node test/imagegen.mjs probe                                  # 探测 ComfyUI
 ```
 
-合计 190 条断言，全部不依赖真实 API。
+合计 195 条断言，全部不依赖真实 API。
 
 ## 许可
 

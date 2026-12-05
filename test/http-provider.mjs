@@ -79,6 +79,36 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify({ ok: true }))
       return
     }
+    // 轮询路径「还没好」：404 属于可重试
+    if (req.url === '/prompt-flaky') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ prompt_id: 'task-3' }))
+      return
+    }
+    if (req.url.startsWith('/history-flaky/')) {
+      seen.flaky = (seen.flaky ?? 0) + 1
+      if (seen.flaky < 3) {
+        res.writeHead(404, { 'content-type': 'application/json' })
+        res.end('{"error":"not ready"}')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        'task-3': { outputs: { 9: { images: [{ filename: 'c.png', subfolder: '', type: 'output' }] } } },
+      }))
+      return
+    }
+    // 轮询路径填错/没权限：403 不该被当成「还在跑」
+    if (req.url === '/prompt-dead') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ prompt_id: 'task-4' }))
+      return
+    }
+    if (req.url.startsWith('/history-dead/')) {
+      res.writeHead(403, { 'content-type': 'application/json' })
+      res.end('{"error":"forbidden"}')
+      return
+    }
     res.writeHead(404, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: 'nope' }))
   })
@@ -183,6 +213,50 @@ check('图片字节正确', r7.every((item) => item.buffer.equals(PNG)), '')
 check('确实发生了多轮轮询', (seen.polls ?? 0) >= 3, String(seen.polls))
 const submitReq = seen.requests.find((r) => r.url === '/prompt')
 check('提交请求体渲染了模板', submitReq && submitReq.body.includes('猫'), submitReq?.body?.slice(0, 60))
+
+console.log('\n[8] poll：404 可重试，但连续失败要有上限')
+const r8 = await httpPollGenerate({
+  baseUrl: base,
+  prompt: '猫',
+  count: 1,
+  method: 'POST',
+  path: '/prompt-flaky',
+  body: '{"prompt":"{{prompt}}"}',
+  responsePick: 'prompt_id',
+  pollPath: '/history-flaky/{{id}}',
+  pollInterval: 20,
+  imagePick: '{{id}}.outputs.*.images[0]',
+  imagePath: '/view?filename={{filename}}&subfolder={{subfolder}}&type={{type}}',
+  timeoutMs: 10000,
+})
+check('404 之后仍能等到结果', r8.length === 1 && r8[0].buffer.equals(PNG), String(r8.length))
+check('确实经历了 2 次 404', seen.flaky === 3, String(seen.flaky))
+
+console.log('\n[9] poll：4xx（非「还没好」）立即判错，不耗到超时')
+let threwPoll = null
+const pollStart = Date.now()
+try {
+  await httpPollGenerate({
+    baseUrl: base,
+    prompt: '猫',
+    count: 1,
+    method: 'POST',
+    path: '/prompt-dead',
+    body: '{"prompt":"{{prompt}}"}',
+    responsePick: 'prompt_id',
+    pollPath: '/history-dead/{{id}}',
+    pollInterval: 20,
+    imagePick: '{{id}}.outputs.*.images[0]',
+    imagePath: '/view?filename={{filename}}',
+    timeoutMs: 30000,
+  })
+} catch (error) {
+  threwPoll = error.message
+}
+const pollElapsed = Date.now() - pollStart
+check('403 抛错', typeof threwPoll === 'string', String(threwPoll).slice(0, 60))
+check('报错指出轮询路径与状态码', /403/u.test(threwPoll ?? '') && /imageHttpPollPath|轮询路径/u.test(threwPoll ?? ''), String(threwPoll).slice(0, 120))
+check('没有空转到 timeout（<5s）', pollElapsed < 5000, `${pollElapsed}ms`)
 
 server.close()
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}`)

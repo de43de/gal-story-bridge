@@ -698,6 +698,7 @@ export function apply(ctx, rawConfig = {}) {
               prompt: args.prompt,
               count,
               size: `${Math.round(width)}x${Math.round(height)}`,
+              timeoutMs: args.timeoutMs ?? settings.timeoutMs,
             })
           let index = 0
           for (const image of images) {
