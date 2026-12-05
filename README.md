@@ -234,6 +234,31 @@ preset id 是 `gal`。**如果已经装过声明同一个 id 的 bundle，先卸
 - **名字要和台词里的 `speaker` 完全一致**。写「林昭」和「小昭」会变成两个角色，共用一张立绘也救不回来。
 - 追加章节时，工程里已有的角色按名字复用原 id，不会重复建。
 
+### 表情立绘
+
+两步走：
+
+1. 在角色表里声明表情名：
+
+```json
+{ "name": "林昭", "expressions": ["平静", "动摇", "微笑"] }
+```
+
+2. 按表情出图：
+
+```bash
+gal_gen_image(projectDir="…/雨夜站台", prompt="1girl, silver hair, uneasy expression, …",
+              kind="character", expression="动摇")
+```
+
+`expression` 会进默认文件名——`character-动摇-<时间戳>.png`，同一角色不同表情一眼分得开。想更直观就把角色名也写进 `name`：
+
+```bash
+gal_gen_image(…, name="林昭-动摇.png", expression="动摇")
+```
+
+资源登记进 `assets/.manifest.json` 后，在 Studio 里把它绑定到角色的这个表情上即可。
+
 ### 场景与镜头
 
 场景用 `block` 节点直通 Studio 的 `scene` 指令：

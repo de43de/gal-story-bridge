@@ -585,7 +585,8 @@ export function apply(ctx, rawConfig = {}) {
           enum: ['background', 'character', 'cg', 'ui', 'particle', 'transition', 'dynamic'],
           description: '素材类型，决定落进哪个目录：background/cg → backgrounds，character → characters，其余同名目录。默认 background。',
         },
-        name: { type: 'string', description: '文件名（不含目录）。不给就按时间戳命名。' },
+        name: { type: 'string', description: '文件名（不含目录）。不给就按「类型-表情-时间戳」命名。' },
+        expression: { type: 'string', description: '角色表情名。给了就参与默认文件名（character-动摇-<时间戳>.png），方便在 Studio 里按表情挑立绘。' },
         negative: { type: 'string', description: '负向提示词，仅 ComfyUI 生效。不给就用内置默认负词。' },
         width: { type: 'number', description: '宽。默认按类型：background/cg 1920、character 1024，高按模板比例。' },
         height: { type: 'number', description: '高。默认 background/cg 1080、character 1536。' },
@@ -659,6 +660,9 @@ export function apply(ctx, rawConfig = {}) {
       const saved = []
       const errors = []
       const stamp = Date.now()
+      // 表情参与默认文件名，这样同一角色不同表情的立绘一眼能分出来
+      const expressionTag = typeof args.expression === 'string' && args.expression.trim() ? args.expression.trim() : ''
+      const assetStem = expressionTag ? `${kind}-${expressionTag}` : kind
       try {
         if (backend === 'api' || backend === 'http') {
           const images = backend === 'http'
@@ -700,7 +704,7 @@ export function apply(ctx, rawConfig = {}) {
             index += 1
             const name = args.name
               ? (images.length > 1 ? withIndex(args.name, index) : args.name)
-              : `${kind}-${stamp}${images.length > 1 ? `-${index}` : ''}`
+              : `${assetStem}-${stamp}${images.length > 1 ? `-${index}` : ''}`
             const record = await saveAsset(args.projectDir, { kind, dir: dirName, name, buffer: image.buffer })
             saved.push(record)
           }
@@ -708,7 +712,7 @@ export function apply(ctx, rawConfig = {}) {
           for (let index = 1; index <= count; index += 1) {
             const name = args.name
               ? (count > 1 ? withIndex(args.name, index) : args.name)
-              : `${kind}-${stamp}${count > 1 ? `-${index}` : ''}`
+              : `${assetStem}-${stamp}${count > 1 ? `-${index}` : ''}`
             const result = await comfyGenerate({
               baseUrl: comfyUrl,
               workflow: template.workflow,
