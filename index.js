@@ -100,17 +100,24 @@ function loadSchemastery() {
 
 const z = loadSchemastery()
 
-/** 设置面板里的配置项 */
+/**
+ * 设置面板里的配置项。
+ *
+ * 每个字段都必须 `.volatile()`：DSH 的 settings.describe() 会经过 volatileForm()，
+ * 它只保留 volatile 字段；一个 volatile 字段都没有的 Config 会被整个跳过，
+ * 于是 client 端 settings.describe() 永远看不到这个插件。
+ * volatile 字段支持原地更新，读值时走 `.get()`。
+ */
 export const Config = z
   ? z.object({
-    comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址'),
-    comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板'),
-    comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认'),
-    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1'),
-    imageApiKey: z.string().default('').description('生图 API 密钥'),
-    imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名'),
-    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端'),
-    timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）'),
+    comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址').volatile(),
+    comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板').volatile(),
+    comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认').volatile(),
+    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.openai.com/v1').volatile(),
+    imageApiKey: z.string().default('').description('生图 API 密钥').volatile(),
+    imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名').volatile(),
+    preferBackend: z.union(['auto', 'comfyui', 'api']).default('auto').description('默认后端').volatile(),
+    timeoutMs: z.natural().default(300000).description('单张出图超时（毫秒）').volatile(),
   })
   : undefined
 
@@ -128,11 +135,24 @@ const DEFAULT_CONFIG = {
 /** apply 期间记录设置系统注册的结果，供 gal_settings_probe 诊断 */
 const settingsStatus = { visible: false, configured: false, error: null }
 
+/** volatile 字段在运行时表现为 { get(), set() }，这里统一解包成普通值 */
+function readValue(value) {
+  if (value && typeof value === 'object' && typeof value.get === 'function' && typeof value.set === 'function') {
+    try {
+      return value.get()
+    } catch {
+      return undefined
+    }
+  }
+  return value
+}
+
 /** 设置优先，其次环境变量，最后内置默认 */
 function resolveConfig(config) {
   const merged = { ...DEFAULT_CONFIG }
   for (const [key, value] of Object.entries(config ?? {})) {
-    if (value !== undefined && value !== null && value !== '') merged[key] = value
+    const plain = readValue(value)
+    if (plain !== undefined && plain !== null && plain !== '') merged[key] = plain
   }
   if (!merged.imageApiBaseUrl) {
     merged.imageApiBaseUrl = process.env.GAL_IMAGE_API_BASE || process.env.OPENAI_BASE_URL || ''

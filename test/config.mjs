@@ -48,6 +48,10 @@ if (raw) {
   check('preferBackend 是 union', prefer?.type === 'union' && Array.isArray(prefer.list), JSON.stringify(prefer?.type))
   const timeout = raw.refs?.[dict.timeoutMs]
   check('timeoutMs 默认 300000', timeout?.meta?.default === 300000, JSON.stringify(timeout?.meta?.default))
+  // DSH 的 settings.describe() 只保留 volatile 字段；一个都没有时整个 entry 会被跳过
+  const volatileFlags = Object.values(dict).map((id) => raw.refs?.[id]?.meta?.volatile === true)
+  check('每个字段都声明了 volatile', volatileFlags.length === 8 && volatileFlags.every(Boolean),
+    volatileFlags.map((v) => (v ? 'v' : '-')).join(''))
 }
 
 console.log('\n[3] apply 可调用（mock ctx）')
