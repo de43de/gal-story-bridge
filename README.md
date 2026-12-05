@@ -217,9 +217,50 @@ gal_gen_image(
 
 `responseType: json` 时按 `pick` 取值，取到的字符串自动判断成图源：`https://…` 下载、`data:image/…` 去头解码、纯 base64 直接解码。`responseType: binary` 直接拿响应体当图片。
 
+**本地不必是 ComfyUI。** 只要它走 HTTP，就是配几行的事：
+
+<details>
+<summary>SD WebUI（127.0.0.1:7860）</summary>
+
+```
+imageApiBaseUrl        http://127.0.0.1:7860
+imageHttpPath          /sdapi/v1/txt2img
+imageHttpHeaders       （留空）
+imageHttpBody          {"prompt":"{{prompt}}","negative_prompt":"{{negative}}","width":{{width}},"height":{{height}},"steps":28,"batch_size":1}
+imageHttpResponseType  json
+imageHttpPick          images[0]
+```
+</details>
+
+<details>
+<summary>OpenAI 兼容 / 中转站</summary>
+
+```
+imageApiBaseUrl        https://api.example.com/v1
+imageHttpPath          /images/generations
+imageHttpHeaders       {"Authorization":"Bearer {{key}}"}
+imageHttpBody          {"model":"{{model}}","prompt":"{{prompt}}","n":{{n}},"size":"{{size}}"}
+imageHttpResponseType  json
+imageHttpPick          data[0].b64_json
+```
+</details>
+
+<details>
+<summary>直接返回图片字节的服务</summary>
+
+```
+imageApiBaseUrl        https://api.example.com
+imageHttpPath          /generate
+imageHttpHeaders       {"Authorization":"Bearer {{key}}"}
+imageHttpBody          {"prompt":"{{prompt}}"}
+imageHttpResponseType  binary
+imageHttpPick          （忽略）
+```
+</details>
+
 **OpenAI 兼容（旧）** — 不填 `imageHttpPath` 时沿用这条路，等价于 `path=/v1/images/generations` + `pick=data[0].b64_json`。
 
-`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageHttpPath` 走通用 HTTP → 只剩基址走旧路径**。
+`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageApiBaseUrl` + `imageHttpPath` 走通用 HTTP → 只填基址走旧路径**。
 
 ### 两个模板
 

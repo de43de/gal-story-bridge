@@ -38,7 +38,7 @@ import {
   apiGenerate,
   NEGATIVE_DEFAULT,
 } from './lib/imagegen.js'
-import { httpGenerate } from './lib/httpprovider.js'
+import { httpGenerate, httpProbe } from './lib/httpprovider.js'
 
 export const name = 'gal-story-bridge'
 /** tools 与 settings 都是硬依赖：settings 用来把 Config 注册进设置系统（客户端才读得到） */
@@ -114,7 +114,7 @@ export const Config = z
     comfyUrl: z.string().default('http://127.0.0.1:8188').description('本地 ComfyUI 地址').volatile(),
     comfyTemplate: z.union(['sdxl', 'zimage']).default('sdxl').description('ComfyUI 工作流模板').volatile(),
     comfyCheckpoint: z.string().default('').description('checkpoint 文件名，留空用模板默认').volatile(),
-    imageApiBaseUrl: z.string().default('').description('生图 API 基址，如 https://api.example.com/v1').volatile(),
+    imageApiBaseUrl: z.string().default('').description('生图端点基址——本地或远端都填这里（ComfyUI 例外，它有单独的 comfyUrl）').volatile(),
     imageApiKey: z.string().default('').description('生图 API 密钥').volatile(),
     imageApiModel: z.string().default('gpt-image-1').description('生图 API 模型名').volatile(),
     preferBackend: z.union(['auto', 'comfyui', 'http']).default('auto').description('默认生图后端').volatile(),
@@ -506,8 +506,24 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args) {
       const base = args.comfyUrl || settings.comfyUrl
       const comfy = await comfyProbe(base)
+      const http = await httpProbe(settings.imageApiBaseUrl, settings.timeoutMs)
+      const httpReady = Boolean(String(settings.imageHttpPath ?? '').trim())
       const payload = {
         comfyui: comfy,
+        http: {
+          online: http.online,
+          status: http.status,
+          reason: http.reason,
+          baseUrl: settings.imageApiBaseUrl || undefined,
+          ready: Boolean(settings.imageApiBaseUrl) && httpReady,
+          path: settings.imageHttpPath || undefined,
+          pick: settings.imageHttpPick || undefined,
+          responseType: settings.imageHttpResponseType,
+          missing: [
+            settings.imageApiBaseUrl ? '' : 'imageApiBaseUrl',
+            httpReady ? '' : 'imageHttpPath',
+          ].filter(Boolean),
+        },
         api: {
           configured: Boolean(settings.imageApiBaseUrl),
           baseUrl: settings.imageApiBaseUrl || undefined,
@@ -528,9 +544,9 @@ export function apply(ctx, rawConfig = {}) {
           defaultSize: value.defaultSize,
         })),
         assetDirs: ASSET_DIRS,
-        hint: comfy.online
+        hint: comfy.online || (settings.imageApiBaseUrl && httpReady)
           ? undefined
-          : 'ComfyUI 没有响应。先确认本地 ComfyUI 已启动，或在 Config 里配置生图 API。',
+          : '三条路挑一条：启动 ComfyUI；或填 imageApiBaseUrl + imageHttpPath + imageHttpBody + imageHttpPick 走通用 HTTP（本地 SD WebUI / Fooocus / 远端中转站都适用）；或只填 imageApiBaseUrl 按 OpenAI 兼容格式请求。',
       }
       if (args.projectDir) {
         try {
@@ -615,7 +631,7 @@ export function apply(ctx, rawConfig = {}) {
           return JSON.stringify({
             error: '没有可用的生图后端',
             comfyui: comfy,
-            hint: '启动本地 ComfyUI，或设置 GAL_IMAGE_API_BASE / GAL_IMAGE_API_KEY 后重试。',
+            hint: '三条路挑一条：① 启动 ComfyUI（comfyUrl）；② 填 imageApiBaseUrl + imageHttpPath + imageHttpBody + imageHttpPick，任何本地或远端的 HTTP 生图服务都能用（SD WebUI、Fooocus、中转站…）；③ 只填 imageApiBaseUrl 则按 OpenAI 兼容格式请求。',
           }, null, 2)
         }
       }
