@@ -243,11 +243,16 @@ gal_gen_image(
 
 生成完直接写进 `assets/characters/`，登记进 `assets/.manifest.json`，Studio 里立刻可选。
 
-### 三个后端
+### 两种执行方式
 
-**ComfyUI** — 默认 `http://127.0.0.1:8188`。任何 API 格式的 workflow 都能改。
+所有后端都走同一个 `generateImages()`，按 `imageHttpMode` 分派：
 
-**通用 HTTP** — 代码里不含任何厂商名字，请求形状全由配置决定：
+| mode | 语义 | 典型服务 |
+|---|---|---|
+| **`once`** | 一次请求直接返回图 | SD WebUI、OpenAI 兼容接口、各种中转站 |
+| **`poll`** | 先提交拿任务 id，再轮询取结果 | ComfyUI 这类异步服务 |
+
+代码里不含任何厂商名字，请求形状全由配置决定：
 
 | 配置项 | 例子 |
 |---|---|
@@ -324,23 +329,20 @@ imageHttpResponseType  binary
 ```
 </details>
 
-`imageHttpMode` 只有两种：
+### 一条兼容路径
 
-- **`once`** — 一次请求直接拿到图（SD WebUI、OpenAI 兼容、各种中转）
-- **`poll`** — 先提交拿任务 id，再轮询取结果（ComfyUI 这类）
+`preferBackend: "comfyui"` 保留的是插件早期的专用实现——内置 SDXL / Z-Image 工作流，走 `/prompt` 提交、`/history` 轮询、`/view` 取图。它只在填了 `comfyUrl` 时启用。
 
-两条都在 `lib/httpprovider.js` 里，`generateImages()` 按 mode 分派。
-
-`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageApiBaseUrl` + `imageHttpPath` 走通用 HTTP → 只填基址走旧的 OpenAI 兼容路径**。
-
-### 两个模板
+新配置建议直接用 `http` + `poll`，两者能力等价，而且协议细节都在你手上：
 
 | template | 默认尺寸 | 步数 |
 |---|---|---|
 | `sdxl` | 832×1216 | 28 |
 | `zimage` | 1024×1024 | 8 |
 
-模板是通用的 SDXL / 蒸馏模型工作流，checkpoint 用 Config 里的 `comfyCheckpoint` 指定，留空则用模板自带的名字。
+（这两个模板名只对兼容路径有效。走 `http` + `poll` 时，工作流 JSON 由 `imageHttpBody` 提供。）
+
+`backend: "auto"` 的挑选顺序：**ComfyUI 在线 → 配了 `imageApiBaseUrl` + `imageHttpPath` 走通用 HTTP → 只填基址走旧的 OpenAI 兼容路径**。
 
 密钥写在 Config 里会存进 profile 的配置层。不想落盘就用环境变量：
 
